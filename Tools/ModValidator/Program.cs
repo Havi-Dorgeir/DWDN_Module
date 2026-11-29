@@ -74,25 +74,28 @@ namespace ModValidator
         {
             if (!Directory.Exists(_modRoot))
             {
-                DirectoryInfo dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
-                while (dir != null)
-                {
-                    if (dir.Name.Equals("DWDN_TRY", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(dir.FullName, "SubModule.xml")))
-                    {
-                        _modRoot = dir.FullName;
-                        break;
-                    }
-                    dir = dir.Parent;
-                }
+                // Module root = nearest exe ancestor containing SubModule.xml (clone of any name/location)
+                _modRoot = DwdnTools.Common.DwdnToolsPaths.FindModRoot(AppDomain.CurrentDomain.BaseDirectory) ?? _modRoot;
             }
             if (!Directory.Exists(_gameModulesRoot))
             {
-                DirectoryInfo modDir = new DirectoryInfo(_modRoot);
-                if (modDir.Parent != null)
+                string envGame = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? "";
+                string envModules = string.IsNullOrEmpty(envGame) ? "" : Path.Combine(envGame, "Modules");
+                if (Directory.Exists(envModules))
                 {
-                    _gameModulesRoot = modDir.Parent.FullName;
+                    _gameModulesRoot = envModules;
+                }
+                else
+                {
+                    DirectoryInfo modDir = new DirectoryInfo(_modRoot);
+                    if (modDir.Parent != null && modDir.Parent.Name.Equals("Modules", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _gameModulesRoot = modDir.Parent.FullName;
+                    }
                 }
             }
+            // banAImod is the author's scratch hub; on other machines output goes to gitignored Tools/ModValidator/output
+            _outDir = DwdnTools.Common.DwdnToolsPaths.ResolveToolOutputDir(_modRoot, "ModValidator");
         }
 
         public ValidatorForm()
@@ -114,6 +117,7 @@ namespace ModValidator
                 var timer = new System.Windows.Forms.Timer { Interval = 900 };
                 timer.Tick += (s, e) =>
                 {
+                    if (_scanRunning) return; // the initial async scan is still in flight — wait for it
                     timer.Stop();
                     try
                     {
@@ -412,21 +416,47 @@ namespace ModValidator
             parent.Controls.Add(bottomInspector);
         }
 
-        private void RunScanNow()
+        private bool _scanRunning;
+
+        /// <summary>
+        /// Runs the scan off the UI thread (continuation resumes on the WinForms context).
+        /// Re-entrant calls while a scan is in flight are ignored.
+        /// </summary>
+        private async void RunScanNow()
         {
+            if (_scanRunning) return;
+            _scanRunning = true;
             _lblStatus.Text = "⏳ Сканирование всех XML, C#, 3D-мешей TPAC/FBX и пулов снаряжения DWDN_TRY...";
-            Application.DoEvents();
 
-            _currentReport = ValidatorEngine.RunFullScan(_modRoot, _gameModulesRoot);
-
-            // Auto-save Markdown report to output/
+            string modRoot = _modRoot;
+            string gameModulesRoot = _gameModulesRoot;
+            string outDir = _outDir;
             try
             {
-                Directory.CreateDirectory(_outDir);
-                File.WriteAllText(Path.Combine(_outDir, "PREFLIGHT_VALIDATION_REPORT.md"),
-                    ValidatorEngine.GenerateMarkdownReport(_currentReport));
+                _currentReport = await Task.Run(() =>
+                {
+                    var report = ValidatorEngine.RunFullScan(modRoot, gameModulesRoot);
+
+                    // Auto-save Markdown report to output/ (file IO off the UI thread too)
+                    try
+                    {
+                        Directory.CreateDirectory(outDir);
+                        File.WriteAllText(Path.Combine(outDir, "PREFLIGHT_VALIDATION_REPORT.md"),
+                            ValidatorEngine.GenerateMarkdownReport(report));
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+
+                    return report;
+                });
             }
-            catch { }
+            catch (Exception ex)
+            {
+                _lblStatus.Text = $"❌ Scan failed: {ex.Message}";
+                _scanRunning = false;
+                return;
+            }
+            _scanRunning = false;
 
             // Update KPI cards
             _lblKpiErrors.Text = _currentReport.ErrorCount.ToString();

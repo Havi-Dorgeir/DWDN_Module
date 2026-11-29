@@ -1277,14 +1277,11 @@ public static class StudioDataLoader
 
     public static string ResolveModRoot()
     {
-        // Walk up from executable directory looking for SubModule.xml
-        string dir = AppContext.BaseDirectory;
-        for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
-        {
-            if (File.Exists(Path.Combine(dir, "SubModule.xml")))
-                return dir;
-            dir = Directory.GetParent(dir)?.FullName;
-        }
+        // Nearest ancestor with SubModule.xml (exe folder, then the current directory),
+        // so any clone location/name works; the old author layout remains the last fallback.
+        string? modRoot = DwdnTools.Common.DwdnToolsPaths.FindModRoot(AppContext.BaseDirectory);
+        if (!string.IsNullOrEmpty(modRoot))
+            return modRoot;
 
         string cwd = Directory.GetCurrentDirectory();
         if (File.Exists(Path.Combine(cwd, "SubModule.xml")))
@@ -1295,19 +1292,19 @@ public static class StudioDataLoader
 
     public static string ResolveNativeRoot(string modRoot)
     {
-        try
-        {
-            string modulesDir = Directory.GetParent(modRoot)?.FullName;
-            if (!string.IsNullOrEmpty(modulesDir))
-            {
-                string candidate = Path.Combine(modulesDir, "Native");
-                if (Directory.Exists(candidate)) return candidate;
-            }
-        }
-        catch { }
+        // Modules layout of a game installation, else BANNERLORD_DIR\Modules\Native
+        string? native = DwdnTools.Common.DwdnToolsPaths.FindNativeRoot(modRoot, Environment.GetEnvironmentVariable("BANNERLORD_DIR"));
+        if (!string.IsNullOrEmpty(native))
+            return native;
+
         return @"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\Native";
     }
 
+    /// <summary>
+    /// Server-side mirror module folder (DaewdenM on the local dedicated server), resolved as a
+    /// sibling of the game folder inside steamapps\common.
+    /// </summary>
+    /// <returns>The mirror folder, or <c>null</c> when no local dedicated server is installed.</returns>
     public static string ResolveDedicatedServerModRoot(string modRoot)
     {
         try
@@ -1320,7 +1317,8 @@ public static class StudioDataLoader
                 if (Directory.Exists(candidate)) return candidate;
             }
         }
-        catch { }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         return null;
     }
 

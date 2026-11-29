@@ -240,15 +240,17 @@ banreich.Classes.Add(strazhnik);
 
 ### Шаг 4. Компиляция и сборка проекта
 
-Откройте консоль PowerShell и выполните сборку двух конфигураций библиотеки:
+Откройте консоль PowerShell и выполните сборку клиента и сервера (команды работают из клона в любой папке):
 
 ```powershell
-# 1. Сборка клиентской версии (DWDN_Script.dll)
-dotnet build "E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRYM\ModuleData\scripts\DWDN_Script\DWDN_Script.csproj" -c Release
+# 1. Сборка клиентской версии (DWDN_Script.dll), автоматически тянет серверную DLL
+dotnet build ModuleData/scripts/DWDN_Script/DWDN_Script.csproj -c Release
 
-# 2. Сборка серверной версии (DWDN_Script.Server.dll)
-dotnet build "E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRYM\ModuleData\scripts\DWDN_Script\DWDN_Script.csproj" -c Server
+# 2. Сборка серверной версии (.NET 8, DWDN_Script.Server.dll)
+dotnet build ModuleData/scripts/DWDN_Script.Server/DWDN_Script.Server.csproj -c Release
 ```
+
+Папка игры и выделенного сервера определяются автоматически (модуль в `<игра>\Modules\...`), либо задаются: `-p:BannerlordDir` / `BANNERLORD_DIR` и `-p:BannerlordServerDir` / `BANNERLORD_SERVER_DIR`. Без выделенного сервера добавьте `-p:DWDNSkipServerBuild=true` к сборке клиента.
 
 После успешной сборки (0 ошибок) скопируйте обновленные файлы в папку клиентского и выделенного сервера.
 

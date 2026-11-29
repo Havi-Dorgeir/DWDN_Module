@@ -1,13 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 
 namespace DWDN_MechanicsTester.Suites
 {
+    /// <summary>
+    /// Engine ABI check: inspects TaleWorlds assemblies metadata-only (MetadataLoadContext),
+    /// so the game DLLs are never executed, never loaded into the test process and the
+    /// inspected folder set can change between runs without any global state.
+    /// </summary>
     public static class ReflectionAbiTestSuite
     {
-        private static bool _resolverRegistered = false;
-
         public static TestSuiteResult Run(string clientBinDir, string serverBinDir, string modClientDll, string modServerDll)
         {
             var suite = new TestSuiteResult
@@ -15,25 +19,6 @@ namespace DWDN_MechanicsTester.Suites
                 SuiteName = "Engine ABI & Reflection Target Compatibility",
                 Description = "Проверка существования вызываемых через рефлексию методов TaleWorlds на клиенте и сервере"
             };
-
-            // Регистрируем безопасный резолвер зависимостей для сборок Bannerlord
-            if (!_resolverRegistered)
-            {
-                _resolverRegistered = true;
-                AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
-                {
-                    try
-                    {
-                        var asmName = new AssemblyName(args.Name).Name + ".dll";
-                        var clientPath = Path.Combine(clientBinDir, asmName);
-                        if (File.Exists(clientPath)) return Assembly.LoadFrom(clientPath);
-                        var serverPath = Path.Combine(serverBinDir, asmName);
-                        if (File.Exists(serverPath)) return Assembly.LoadFrom(serverPath);
-                    }
-                    catch { }
-                    return null;
-                };
-            }
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
 
@@ -51,7 +36,9 @@ namespace DWDN_MechanicsTester.Suites
 
             RunTest(suite, "Test_Server_Engine_Assemblies_Exist", () =>
             {
-                Assert.IsTrue(Directory.Exists(serverBinDir), $"Серверная директория bin не найдена: {serverBinDir}");
+                // On a clean machine the dedicated server may be absent — that is not a mod breakage.
+                if (!Directory.Exists(serverBinDir))
+                    Assert.Skip($"Dedicated server is not installed (bin not found): {serverBinDir}");
                 string mbServerPath = Path.Combine(serverBinDir, "TaleWorlds.MountAndBlade.dll");
                 Assert.IsTrue(File.Exists(mbServerPath), "Серверный TaleWorlds.MountAndBlade.dll должен существовать");
             });
@@ -67,11 +54,12 @@ namespace DWDN_MechanicsTester.Suites
                 string mbPath = Path.Combine(clientBinDir, "TaleWorlds.MountAndBlade.dll");
                 if (!File.Exists(mbPath)) return;
 
-                var asm = Assembly.LoadFrom(mbPath);
-                var agentType = asm.GetType("TaleWorlds.MountAndBlade.Agent");
+                using MetadataLoadContext ctx = CreateMetadataContext(clientBinDir, serverBinDir);
+                Assembly asm = ctx.LoadFromAssemblyPath(Path.GetFullPath(mbPath));
+                Type? agentType = asm.GetType("TaleWorlds.MountAndBlade.Agent");
                 Assert.IsNotNull(agentType, "Тип TaleWorlds.MountAndBlade.Agent обязан существовать");
 
-                var method = agentType!.GetMethod("SetMaximumSpeedLimit", BindingFlags.Public | BindingFlags.Instance);
+                MethodInfo? method = agentType!.GetMethod("SetMaximumSpeedLimit", BindingFlags.Public | BindingFlags.Instance);
                 Assert.IsNotNull(method, "Метод Agent.SetMaximumSpeedLimit обязан присутствовать в сборке движка (для ограничения шага упряжного коня)");
             });
 
@@ -80,13 +68,14 @@ namespace DWDN_MechanicsTester.Suites
                 string mbPath = Path.Combine(clientBinDir, "TaleWorlds.MountAndBlade.dll");
                 if (!File.Exists(mbPath)) return;
 
-                var asm = Assembly.LoadFrom(mbPath);
-                var gnType = asm.GetType("TaleWorlds.MountAndBlade.GameNetwork");
-                Assert.IsNotNull(gnType, "Тип TaleWorlds.MountAndBlade.GameNetwork обязан присутствовать");
+                using MetadataLoadContext ctx = CreateMetadataContext(clientBinDir, serverBinDir);
+                Assembly asm = ctx.LoadFromAssemblyPath(Path.GetFullPath(mbPath));
+                Type? gnType = asm.GetType("TaleWorlds.MountAndBlade.GameNetwork");
+                Assert.IsNotNull(gnType, "Type TaleWorlds.MountAndBlade.GameNetwork must exist");
 
                 // Проверяем ключевые свойства GameNetwork
-                var isClientProp = gnType!.GetProperty("IsClient", BindingFlags.Public | BindingFlags.Static);
-                var isServerProp = gnType.GetProperty("IsServer", BindingFlags.Public | BindingFlags.Static);
+                PropertyInfo? isClientProp = gnType!.GetProperty("IsClient", BindingFlags.Public | BindingFlags.Static);
+                PropertyInfo? isServerProp = gnType.GetProperty("IsServer", BindingFlags.Public | BindingFlags.Static);
                 Assert.IsNotNull(isClientProp, "Свойство GameNetwork.IsClient должно существовать");
                 Assert.IsNotNull(isServerProp, "Свойство GameNetwork.IsServer должно существовать");
             });
@@ -96,28 +85,30 @@ namespace DWDN_MechanicsTester.Suites
             return suite;
         }
 
-        private static void RunTest(TestSuiteResult suite, string testName, Action testAction)
+        /// <summary>
+        /// Metadata-only reflection scope over the game folders plus the local .NET runtime
+        /// assemblies. Game bin folders are listed first so their assemblies win simple-name
+        /// collisions; nothing from these folders is ever executed.
+        /// </summary>
+        private static MetadataLoadContext CreateMetadataContext(string clientBinDir, string serverBinDir)
         {
-            var tc = new TestCaseResult { Name = testName, SuiteName = suite.SuiteName };
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            try
+            var candidates = new List<string>();
+            if (Directory.Exists(clientBinDir)) candidates.AddRange(Directory.GetFiles(clientBinDir, "*.dll"));
+            if (Directory.Exists(serverBinDir)) candidates.AddRange(Directory.GetFiles(serverBinDir, "*.dll"));
+            candidates.AddRange(Directory.GetFiles(System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "*.dll"));
+
+            // PathAssemblyResolver must see each simple assembly name once; first occurrence wins.
+            var seenNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var unique = new List<string>(candidates.Count);
+            foreach (string dll in candidates)
             {
-                testAction();
-                tc.Status = TestStatus.Passed;
-                tc.Message = "PASSED";
+                if (seenNames.Add(Path.GetFileName(dll)))
+                    unique.Add(dll);
             }
-            catch (Exception ex)
-            {
-                tc.Status = TestStatus.Failed;
-                tc.Message = ex.Message;
-                tc.StackTrace = ex.StackTrace;
-            }
-            finally
-            {
-                sw.Stop();
-                tc.DurationMs = sw.Elapsed.TotalMilliseconds;
-                suite.Results.Add(tc);
-            }
+            return new MetadataLoadContext(new PathAssemblyResolver(unique));
         }
+
+        private static void RunTest(TestSuiteResult suite, string testName, Action testAction)
+            => TestRunner.RunTest(suite, testName, testAction);
     }
 }

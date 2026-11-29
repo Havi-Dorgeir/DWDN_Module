@@ -21,7 +21,31 @@ dotnet build ModuleData/scripts/DWDN_Script/DWDN_Script.csproj -c Release
 dotnet build ModuleData/scripts/DWDN_Script.Server/DWDN_Script.Server.csproj -c Release
 ```
 
-Путь к библиотекам выделенного сервера определяется автоматически из соседней папки Steam (`Mount & Blade II Dedicated Server`). При нестандартном расположении передайте `-p:BannerlordServerDir="D:\...\Mount & Blade II Dedicated Server"` или задайте переменную окружения `BANNERLORD_SERVER_DIR`.
+Путь к библиотекам клиента определяется автоматически (если модуль лежит в `<игра>\Modules\<модуль>`). Путь к библиотекам выделенного сервера определяется автоматически из соседней папки Steam (`Mount & Blade II Dedicated Server`). При нестандартном расположении передайте `-p:BannerlordDir="D:\...\Mount & Blade II Bannerlord"` / `-p:BannerlordServerDir="D:\...\Mount & Blade II Dedicated Server"` или задайте переменные окружения `BANNERLORD_DIR` / `BANNERLORD_SERVER_DIR`.
+
+### 1.1. Сборка на чистой машине
+
+Клонировать репозиторий можно **в любую папку и под любым именем** — привязка к `<Bannerlord>\Modules\DWDN_TRY` и диску `E:` не требуется:
+
+```powershell
+git clone https://github.com/Havi-Dorgeir/DWDN_Module.git D:\work\DWDN
+cd D:\work\DWDN
+
+# 1. Укажите папку игры (один раз на машину, либо -p:BannerlordDir на каждую сборку)
+$env:BANNERLORD_DIR = "D:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord"
+
+# 2. Соберите клиента; на машине без выделенного сервера — с пропуском серверной сборки
+dotnet build ModuleData/scripts/DWDN_Script/DWDN_Script.csproj -c Release -p:DWDNSkipServerBuild=true
+
+# 3. Если выделенный сервер установлен — задайте и его папку и соберите сервер (.NET 8)
+$env:BANNERLORD_SERVER_DIR = "D:\SteamLibrary\steamapps\common\Mount & Blade II Dedicated Server"
+dotnet build ModuleData/scripts/DWDN_Script.Server/DWDN_Script.Server.csproj -c Release
+
+# 4. Проверьте механики (GUI-студии из Tools/ тоже работают: корень мода ищется по SubModule.xml)
+dotnet run --project Tools/MechanicsTester/MechanicsTester.csproj -c Release -- --cli
+```
+
+Если модуль лежит в `<игра>\Modules\…`, `BANNERLORD_DIR` не нужен — папка игры определяется сама. При отсутствии библиотек сборка падает одной понятной ошибкой с подсказкой, а не двадцатью «не найденными ссылками».
 
 ### 2. Проверка и синхронизация
 
@@ -31,7 +55,19 @@ dotnet run --project Tools/MechanicsTester/MechanicsTester.csproj -c Release -- 
 
 # Синхронизация DLL, XML и GUI с локальным Dedicated Server
 .\sync_all.ps1
+
+# Пути — параметры с авто-определением:
+.\sync_all.ps1 -ModuleDir D:\work\DWDN -BannerlordDir "D:\...\Mount & Blade II Bannerlord" `
+    -DedicatedServerDir "D:\...\Mount & Blade II Dedicated Server" -BanAiDir "-" -Force
 ```
+
+Скрипт останавливает процессы игры/сервера (только точные имена `Bannerlord`, `DedicatedCustomServer` и т.п.) лишь после подтверждения; `-Force` пропускает вопрос, `-BanAiDir "-"` отключает зеркало `d:\banAImod`.
+
+---
+
+## Соглашения разработки
+
+- **Язык комментариев и сообщений.** Комментарии в коде и строки сообщений внутри файлов (вывод консоли/UI, тексты ошибок сборки) — на английском языке. Публикации в GitHub (тексты PR, issues, сообщения коммитов, ответы в ревью) переводить не требуется — можно на русском. Пользовательская документация (`README.md`, `docs/`) ведётся на русском.
 
 ---
 

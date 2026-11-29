@@ -241,27 +241,6 @@ namespace DWDN_MechanicsTester.Suites
         }
 
         private static void RunTest(TestSuiteResult suite, string testName, Action testAction)
-        {
-            var tc = new TestCaseResult { Name = testName, SuiteName = suite.SuiteName };
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            try
-            {
-                testAction();
-                tc.Status = TestStatus.Passed;
-                tc.Message = "PASSED";
-            }
-            catch (Exception ex)
-            {
-                tc.Status = TestStatus.Failed;
-                tc.Message = ex.Message;
-                tc.StackTrace = ex.StackTrace;
-            }
-            finally
-            {
-                sw.Stop();
-                tc.DurationMs = sw.Elapsed.TotalMilliseconds;
-                suite.Results.Add(tc);
-            }
-        }
+            => TestRunner.RunTest(suite, testName, testAction);
     }
 }
