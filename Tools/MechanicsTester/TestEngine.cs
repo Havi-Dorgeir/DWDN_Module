@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using DwdnTools.Common;
 using DWDN_MechanicsTester.Suites;
 
 namespace DWDN_MechanicsTester
@@ -9,101 +10,52 @@ namespace DWDN_MechanicsTester
     {
         public string ClientBinDir { get; set; } = @"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\bin\Win64_Shipping_Client";
         public string ServerBinDir { get; set; } = @"E:\SteamLibrary\steamapps\common\Mount & Blade II Dedicated Server\bin\Win64_Shipping_Server";
-        public string DwdnTryDir { get; set; } = @"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRY";
+        public string ModRootDir { get; set; } = @"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRY";
 
-        public TestEngine()
+        private readonly Func<string, string?> _envReader;
+
+        public TestEngine() : this(Environment.GetEnvironmentVariable) { }
+
+        /// <summary>Test seam: inject a custom env reader to test resolution without touching process state.</summary>
+        public TestEngine(Func<string, string?> envReader)
         {
+            _envReader = envReader ?? throw new ArgumentNullException(nameof(envReader));
             ResolveUniversalPaths();
-        }
-
-        /// <summary>
-        /// Module root = the nearest ancestor of startDir containing SubModule.xml.
-        /// The folder name is not checked: the clone may live anywhere and be named anything.
-        /// </summary>
-        public static string? FindModRoot(string startDir)
-        {
-            for (var dir = new DirectoryInfo(startDir); dir != null; dir = dir.Parent)
-            {
-                if (File.Exists(Path.Combine(dir.FullName, "SubModule.xml")))
-                    return dir.FullName;
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Game folder: BANNERLORD_DIR first (env or explicit argument), then
-        /// <game>\Modules\<module> derived from the mod root, then steamapps\common\Mount & Blade II Bannerlord.
-        /// </summary>
-        public static string? FindBannerlordDir(string? modRoot, string? bannerlordDirEnv = null)
-        {
-            if (!string.IsNullOrWhiteSpace(bannerlordDirEnv) &&
-                Directory.Exists(Path.Combine(bannerlordDirEnv, "bin", "Win64_Shipping_Client")))
-                return bannerlordDirEnv;
-
-            if (string.IsNullOrEmpty(modRoot)) return null;
-
-            var modulesDir = Directory.GetParent(modRoot);
-            var gameDir = modulesDir?.Parent;
-            if (modulesDir != null && gameDir != null &&
-                modulesDir.Name.Equals("Modules", StringComparison.OrdinalIgnoreCase) &&
-                Directory.Exists(Path.Combine(gameDir.FullName, "bin", "Win64_Shipping_Client")))
-                return gameDir.FullName;
-
-            for (var dir = new DirectoryInfo(modRoot); dir != null; dir = dir.Parent)
-            {
-                if (!dir.Name.Equals("common", StringComparison.OrdinalIgnoreCase)) continue;
-                string candidate = Path.Combine(dir.FullName, "Mount & Blade II Bannerlord");
-                if (Directory.Exists(Path.Combine(candidate, "bin", "Win64_Shipping_Client")))
-                    return candidate;
-            }
-            return null;
-        }
-
-        /// <summary>
-        /// Dedicated server bin: BANNERLORD_SERVER_DIR (env or explicit argument), otherwise
-        /// <steamapps\common>\Mount & Blade II Dedicated Server next to the game folder.
-        /// </summary>
-        public static string? FindServerBinDir(string? bannerlordDir, string? serverDirEnv = null)
-        {
-            if (!string.IsNullOrWhiteSpace(serverDirEnv))
-            {
-                string inEnv = Path.Combine(serverDirEnv, "bin", "Win64_Shipping_Server");
-                return Directory.Exists(inEnv) ? inEnv : serverDirEnv;
-            }
-            if (string.IsNullOrEmpty(bannerlordDir)) return null;
-
-            string? commonDir = Directory.GetParent(bannerlordDir)?.FullName;
-            if (string.IsNullOrEmpty(commonDir)) return null;
-            string serverBin = Path.Combine(commonDir, "Mount & Blade II Dedicated Server", "bin", "Win64_Shipping_Server");
-            return Directory.Exists(serverBin) ? serverBin : null;
         }
 
         public void ResolveUniversalPaths()
         {
             try
             {
-                string? foundModDir = FindModRoot(AppDomain.CurrentDomain.BaseDirectory);
+                string? foundModDir = DwdnToolsPaths.FindModRoot(AppDomain.CurrentDomain.BaseDirectory);
                 if (!string.IsNullOrEmpty(foundModDir))
                 {
-                    DwdnTryDir = foundModDir;
+                    ModRootDir = foundModDir;
                 }
 
-                string? gameDir = FindBannerlordDir(foundModDir ?? DwdnTryDir, Environment.GetEnvironmentVariable("BANNERLORD_DIR"));
+                string? gameDir = DwdnToolsPaths.FindBannerlordDir(foundModDir ?? ModRootDir, _envReader("BANNERLORD_DIR"));
                 if (!string.IsNullOrEmpty(gameDir))
                 {
-                    string clientBin = Path.Combine(gameDir, "bin", "Win64_Shipping_Client");
+                    string clientBin = Path.Combine(gameDir!, "bin", "Win64_Shipping_Client");
                     if (Directory.Exists(clientBin)) ClientBinDir = clientBin;
                 }
 
-                string? serverBin = FindServerBinDir(gameDir, Environment.GetEnvironmentVariable("BANNERLORD_SERVER_DIR"));
+                string? serverBin = DwdnToolsPaths.FindServerBinDir(gameDir, _envReader("BANNERLORD_SERVER_DIR"));
                 if (!string.IsNullOrEmpty(serverBin)) ServerBinDir = serverBin;
             }
-            catch { }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine($"[path-discovery] {ex.Message}");
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                Console.Error.WriteLine($"[path-discovery] {ex.Message}");
+            }
         }
 
-        public string DuchyManagerPath => Path.Combine(DwdnTryDir, @"ModuleData\scripts\DWDN_Script\Common\Duchies\DWDN_DuchyManager.cs");
-        public string ModClientDll => Path.Combine(DwdnTryDir, @"bin\Win64_Shipping_Client\DWDN_Script.dll");
-        public string ModServerDll => Path.Combine(DwdnTryDir, @"bin\Win64_Shipping_Server\DWDN_Script.Server.dll");
+        public string DuchyManagerPath => Path.Combine(ModRootDir, @"ModuleData\scripts\DWDN_Script\Common\Duchies\DWDN_DuchyManager.cs");
+        public string ModClientDll => Path.Combine(ModRootDir, @"bin\Win64_Shipping_Client\DWDN_Script.dll");
+        public string ModServerDll => Path.Combine(ModRootDir, @"bin\Win64_Shipping_Server\DWDN_Script.Server.dll");
 
         public TestRunReport RunAllSuites(Action<string>? logger = null)
         {

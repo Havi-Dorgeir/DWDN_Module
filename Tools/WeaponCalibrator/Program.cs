@@ -139,19 +139,6 @@ public class WeaponSimulationResult
 
 public static class Program
 {
-    private static string FindModRoot(string fallback)
-    {
-        if (Directory.Exists(fallback)) return fallback;
-        // Module root = nearest exe ancestor containing SubModule.xml (clone of any name/location)
-        DirectoryInfo dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
-        while (dir != null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "SubModule.xml")))
-                return dir.FullName;
-            dir = dir.Parent;
-        }
-        return fallback;
-    }
 
     [STAThread]
     static void Main(string[] args)
@@ -159,12 +146,12 @@ public static class Program
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
 
-        string modPath = FindModRoot(@"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRY");
-        // banAImod is the author's scratch hub; on other machines output goes to gitignored Tools/WeaponCalibrator/output
-        string outputDir = Directory.Exists(@"d:\banAImod")
-            ? @"d:\banAImod\WeaponCalibrator\output"
-            : Path.Combine(modPath, @"Tools\WeaponCalibrator\output");
-        Directory.CreateDirectory(outputDir);
+        // Module root: exe ancestor with SubModule.xml; the old author layout only as the last fallback.
+        string modPath = DwdnTools.Common.DwdnToolsPaths.FindModRoot(AppDomain.CurrentDomain.BaseDirectory)
+            ?? @"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRY";
+        // banAImod is the author's scratch hub; on other machines output goes to gitignored Tools/WeaponCalibrator/output.
+        // The directory is created lazily at write time.
+        string outputDir = DwdnTools.Common.DwdnToolsPaths.ResolveToolOutputDir(modPath, "WeaponCalibrator");
 
         var geometries = ScanModuleGeometries(modPath);
         var templates = LoadCraftingTemplates(Path.Combine(modPath, @"ModuleData\crafting_templates.xml"));
@@ -1035,6 +1022,7 @@ public static class Program
             bd.SetAttributeValue("next_piece_offset", piece.NextPieceOffsetCm.ToString("0.##", CultureInfo.InvariantCulture));
         }
 
+        Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         doc.Save(outputPath);
     }
 
@@ -1122,6 +1110,7 @@ public static class Program
         var sb = new StringBuilder();
         sb.AppendLine("<!DOCTYPE html><html lang='ru'><head><meta charset='utf-8'/>");
         sb.AppendLine("<title>DWDN Weapon Auto-Calibrator Blueprint</title></head><body></body></html>");
+        Directory.CreateDirectory(Path.GetDirectoryName(htmlPath)!);
         File.WriteAllText(htmlPath, sb.ToString(), Encoding.UTF8);
     }
 }

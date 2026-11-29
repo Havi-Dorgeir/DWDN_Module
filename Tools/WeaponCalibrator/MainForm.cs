@@ -539,6 +539,7 @@ public class MainForm : Form
         {
             string targetXml = Path.Combine(_modPath, @"ModuleData\crafting_pieces.xml");
             string backupXml = Path.Combine(_outputDir, $"crafting_pieces_backup_{DateTime.Now:yyyyMMdd_HHmmss}.xml");
+            Directory.CreateDirectory(_outputDir);
             File.Copy(targetXml, backupXml, true);
             Program.SaveCalibratedPiecesXml(targetXml, _workingPieces, targetXml);
             MessageBox.Show($"Калибровка записана в:\n{targetXml}\n\nРезервная копия сохранена в:\n{backupXml}", "Мод обновлён", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -367,9 +367,9 @@ namespace ModValidator
                         AutoFixDescription = "Move the stray copy to the XML archive (banAImod or Tools/ModValidator/output/archived_stray_xmls)",
                         AutoFixAction = () =>
                         {
-                            string archDir = Directory.Exists(@"d:\banAImod")
-                                ? @"d:\banAImod\ModValidator\output\archived_stray_xmls"
-                                : Path.Combine(modRoot, @"Tools\ModValidator\output\archived_stray_xmls");
+                            string archDir = Path.Combine(
+                                DwdnTools.Common.DwdnToolsPaths.ResolveToolOutputDir(modRoot, "ModValidator"),
+                                "archived_stray_xmls");
                             Directory.CreateDirectory(archDir);
                             string dest = Path.Combine(archDir, Path.GetFileName(capturedFile));
                             if (File.Exists(dest)) File.Delete(dest);

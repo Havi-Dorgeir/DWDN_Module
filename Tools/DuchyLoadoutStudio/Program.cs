@@ -144,8 +144,8 @@ namespace DuchyLoadoutStudio
         {
             _modRoot = StudioDataLoader.ResolveModRoot();
             _nativeRoot = StudioDataLoader.ResolveNativeRoot(_modRoot);
-            _backupDir = Directory.Exists(@"d:\banAImod")
-                ? @"d:\banAImod\backups\DuchyLoadoutStudio"
+            _backupDir = Directory.Exists(DwdnTools.Common.DwdnToolsPaths.BanAiRoot)
+                ? Path.Combine(DwdnTools.Common.DwdnToolsPaths.BanAiRoot, "backups", "DuchyLoadoutStudio")
                 : Path.Combine(Path.GetTempPath(), "DuchyLoadoutStudio_backups");
         }
 

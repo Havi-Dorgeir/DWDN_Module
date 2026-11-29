@@ -14,4 +14,8 @@
     <EmbeddedResource Remove="output\**" />
     <None Remove="output\**" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\DwdnTools.Common\DwdnToolsPaths.cs" Link="Common\DwdnToolsPaths.cs" />
+    <PackageReference Include="System.Reflection.MetadataLoadContext" Version="8.0.0" />
+  </ItemGroup>
 </Project>
