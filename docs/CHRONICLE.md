@@ -966,7 +966,8 @@ flowchart TD
 ## 33. Ликвидация скрапкода 0xC0000005 при смене фракции на Даевден, разделение Офицера на Десятника и Сотника, обновление шлема Короля Альберика Девальда
 
 ### 1. Точная природа и первопричина вылета при постановке фракции на карту
-- **Симптом:** При переключении карты/фракции на Даевден (ChangeCulture: Requested culture: Daewden) клиент игры падал с ошибкой Access Violation (xC0000005) в Engine.dll (gl_log_40100.txt, отметка 13:23:08.391).
+- **Симптом:** При переключении карты/фракции на Даевден (ChangeCulture: Requested culture: Daewden) клиент игры падал с ошибкой Access Violation (xC0000005) в Engine.dll (
+gl_log_40100.txt, отметка 13:23:08.391).
 - **Первопричина:**
   1. В DWDN_SelectionMissionView.cs был подписан синхронный обработчик _visualSpawnComponent.OnMyAgentVisualSpawned += OnMyAgentVisualSpawned;.
   2. Событие OnMyAgentVisualSpawned вызывается движком синхронно прямо внутри распаковки сетевого сообщения CreateAgentVisuals в методе MultiplayerMissionAgentVisualSpawnComponent.SpawnAgentVisualsForPeer.
@@ -1629,7 +1630,8 @@ ext_piece_offset и записью в crafting_pieces.xml в 1 клик.
 
 #### 1. Симптомы и локализация сбоя
 - **Симптом**: При попытке входа на сервер и выборе культуры/фракции Daewden игра падала с аппаратным исключением xc0000005 (STATUS_ACCESS_VIOLATION) в нативном модуле TaleWorlds.MountAndBlade.Launcher.exe / Win64_Shipping_Client.
-- **Лог gl_log_43908.txt**:
+- **Лог 
+gl_log_43908.txt**:
   `
   [10:49:13.819] Processing message: ChangeCulture: Requested culture: Daewden
   [10:49:13.821] [DWDN] Selection UI shown.
@@ -2895,6 +2897,21 @@ if (this._isInWeaponCameraMode)
   3. `SyncEnginesToPeer`: для поздно подключившихся клиентов после `SyncArtilleryDescendantsMessage` дополнительно отправляется `NetworkMessages.FromServer.SyncObjectHitpoints` с актуальным `HitPoint`.
   4. `OnMissionTick`: на клиенте при `engine.Destructable.IsDestroyed`, если сущность всё ещё в состоянии `clean` (утилизирована сервером без боевого разрушения на обломки), вызывается `FadeOut(0.5f, false)` для `RootEntity` и `CartEntity`.
 - **Верификация:** `DWDN_Script.csproj` (0 ошибок), `DWDN_Script.Server.csproj` (0 ошибок, 0 предупреждений), `MechanicsTester --cli` (30/30 PASSED).
+
+---
+
+### Сессия 2026-11-28 — Заряженные арбалеты и ручницы при спавне (`DWDN_ServerLoadoutBehavior.cs`)
+
+- **Причина бага (декомпиляция `TaleWorlds.MountAndBlade.dll` через `ilspycmd`):**
+  1. И арбалеты, и ручницы (`hand_cannon`, `mp_gun_prototype` и др.) имеют `weapon_class="Crossbow"`, `reload_phase_count="2"`.
+  2. В ванильном `Mission.SpawnAgent()` движок вызывает `agent.Equipment.CheckLoadedAmmos()` **до** отправки `CreateAgent` и `EquipItemsFromSpawnEquipment()`, поэтому `WeaponEquipped` и клиент получают уже заряженный `MissionWeapon` (`ReloadPhase = 2`, `_ammoWeapon != Empty`).
+  3. В `DWDN_ServerLoadoutBehavior.TryApplyLoadoutToAgent()` кастомный лодаут применяется через `agent.UpdateSpawnEquipmentAndRefreshVisuals(customizedEquipment)`. Внутри него движок делает `Equipment.FillFrom(SpawnEquipment, ...)` и сразу вызывает `EquipItemsFromSpawnEquipment()` (без `CheckLoadedAmmos()`), а по сети шлёт `SynchronizeAgentSpawnEquipment` (передаёт только `SpawnEquipment`, без `ReloadPhase` и `AmmoWeapon`).
+  4. Вызов `agent.Equipment?.CheckLoadedAmmos()` **после** `UpdateSpawnEquipmentAndRefreshVisuals()` модифицировал только управляемый C# массив `_weaponSlots` на сервере; `agent.UpdateWeapons()` не перезаписывает нативные `WeaponData`/`AmmoWeaponData` в C++ и не синхронизирует их на клиент.
+- **Решение:**
+  1. В `ModuleData/scripts/DWDN_Script/Server/Behaviors/DWDN_ServerLoadoutBehavior.cs`: до `agent.Equipment.CheckLoadedAmmos()` запоминаются `Amount`, `Ammo`, `ReloadPhase` слотов `Weapon0..Weapon3`; после `CheckLoadedAmmos()` для каждого изменившегося слота (заряженный арбалет/ручница + колчан с уменьшенным `Amount`) вызывается штатный `agent.EquipWeaponWithNewEntity(slot, ref w)`.
+  2. `EquipWeaponWithNewEntity` использует `ModuleNetworkData.WriteWeaponReferenceToPacket` (сериализует `ReloadPhase`, `RawDataForNetwork` и `AmmoWeapon`) и атомарно вызывает `WeaponEquipped(...)` и на сервере, и на клиенте (`HandleServerEventEquipWeaponWithNewEntity`), без опасных `SetWeaponAmmoData`/`SetReloadAmmoInSlot`/`SetWeaponReloadPhaseAsClient` (см. раздел 5).
+  3. В `ModuleData/scripts/DWDN_Script/Client/Behaviors/DWDN_ClientLoadoutBehavior.cs` убран избыточный клиентский `Agent.Main.Equipment?.CheckLoadedAmmos()` из `OnMyAgentSpawnedFromVisual()`.
+- **Верификация:** `DWDN_Script.csproj` (0 ошибок, 0 предупреждений), `DWDN_Script.Server.csproj` (0 ошибок, 0 предупреждений), `Tools/MechanicsTester --cli` (30/30 PASSED).
 
 
 ---
