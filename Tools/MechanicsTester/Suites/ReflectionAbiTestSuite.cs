@@ -71,7 +71,7 @@ namespace DWDN_MechanicsTester.Suites
                 using MetadataLoadContext ctx = CreateMetadataContext(clientBinDir, serverBinDir);
                 Assembly asm = ctx.LoadFromAssemblyPath(Path.GetFullPath(mbPath));
                 Type? gnType = asm.GetType("TaleWorlds.MountAndBlade.GameNetwork");
-                Assert.IsNotNull(gnType, "Тип TaleWorlds.MountAndBlade.GameNetwork обязан существовать");
+                Assert.IsNotNull(gnType, "Type TaleWorlds.MountAndBlade.GameNetwork must exist");
 
                 // Проверяем ключевые свойства GameNetwork
                 PropertyInfo? isClientProp = gnType!.GetProperty("IsClient", BindingFlags.Public | BindingFlags.Static);

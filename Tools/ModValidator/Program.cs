@@ -452,7 +452,7 @@ namespace ModValidator
             }
             catch (Exception ex)
             {
-                _lblStatus.Text = $"❌ Ошибка сканирования: {ex.Message}";
+                _lblStatus.Text = $"❌ Scan failed: {ex.Message}";
                 _scanRunning = false;
                 return;
             }

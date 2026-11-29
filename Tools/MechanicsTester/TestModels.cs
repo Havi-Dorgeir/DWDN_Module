@@ -89,7 +89,7 @@ namespace DWDN_MechanicsTester
         public static void IsNull(object? obj, string message)
         {
             if (obj != null)
-                throw new TestAssertionException($"[FAIL] Объект оказался не-null ('{obj}'): {message}");
+                throw new TestAssertionException($"[FAIL] Object is not null ('{obj}'): {message}");
         }
 
         public static void Fail(string message)
