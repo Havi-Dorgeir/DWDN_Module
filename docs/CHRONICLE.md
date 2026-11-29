@@ -2895,3 +2895,18 @@ if (this._isInWeaponCameraMode)
   3. `SyncEnginesToPeer`: для поздно подключившихся клиентов после `SyncArtilleryDescendantsMessage` дополнительно отправляется `NetworkMessages.FromServer.SyncObjectHitpoints` с актуальным `HitPoint`.
   4. `OnMissionTick`: на клиенте при `engine.Destructable.IsDestroyed`, если сущность всё ещё в состоянии `clean` (утилизирована сервером без боевого разрушения на обломки), вызывается `FadeOut(0.5f, false)` для `RootEntity` и `CartEntity`.
 - **Верификация:** `DWDN_Script.csproj` (0 ошибок), `DWDN_Script.Server.csproj` (0 ошибок, 0 предупреждений), `MechanicsTester --cli` (30/30 PASSED).
+
+---
+
+### Сессия 2026-11-28 — Заряженные арбалеты и ручницы при спавне (`DWDN_ServerLoadoutBehavior.cs`)
+
+- **Причина бага (декомпиляция `TaleWorlds.MountAndBlade.dll` через `ilspycmd`):**
+  1. И арбалеты, и ручницы (`hand_cannon`, `mp_gun_prototype` и др.) имеют `weapon_class="Crossbow"`, `reload_phase_count="2"`.
+  2. В ванильном `Mission.SpawnAgent()` движок вызывает `agent.Equipment.CheckLoadedAmmos()` **до** отправки `CreateAgent` и `EquipItemsFromSpawnEquipment()`, поэтому `WeaponEquipped` и клиент получают уже заряженный `MissionWeapon` (`ReloadPhase = 2`, `_ammoWeapon != Empty`).
+  3. В `DWDN_ServerLoadoutBehavior.TryApplyLoadoutToAgent()` кастомный лодаут применяется через `agent.UpdateSpawnEquipmentAndRefreshVisuals(customizedEquipment)`. Внутри него движок делает `Equipment.FillFrom(SpawnEquipment, ...)` и сразу вызывает `EquipItemsFromSpawnEquipment()` (без `CheckLoadedAmmos()`), а по сети шлёт `SynchronizeAgentSpawnEquipment` (передаёт только `SpawnEquipment`, без `ReloadPhase` и `AmmoWeapon`).
+  4. Вызов `agent.Equipment?.CheckLoadedAmmos()` **после** `UpdateSpawnEquipmentAndRefreshVisuals()` модифицировал только управляемый C# массив `_weaponSlots` на сервере; `agent.UpdateWeapons()` не перезаписывает нативные `WeaponData`/`AmmoWeaponData` в C++ и не синхронизирует их на клиент.
+- **Решение:**
+  1. В `ModuleData/scripts/DWDN_Script/Server/Behaviors/DWDN_ServerLoadoutBehavior.cs`: до `agent.Equipment.CheckLoadedAmmos()` запоминаются `Amount`, `Ammo`, `ReloadPhase` слотов `Weapon0..Weapon3`; после `CheckLoadedAmmos()` для каждого изменившегося слота (заряженный арбалет/ручница + колчан с уменьшенным `Amount`) вызывается штатный `agent.EquipWeaponWithNewEntity(slot, ref w)`.
+  2. `EquipWeaponWithNewEntity` использует `ModuleNetworkData.WriteWeaponReferenceToPacket` (сериализует `ReloadPhase`, `RawDataForNetwork` и `AmmoWeapon`) и атомарно вызывает `WeaponEquipped(...)` и на сервере, и на клиенте (`HandleServerEventEquipWeaponWithNewEntity`), без опасных `SetWeaponAmmoData`/`SetReloadAmmoInSlot`/`SetWeaponReloadPhaseAsClient` (см. раздел 5).
+  3. В `ModuleData/scripts/DWDN_Script/Client/Behaviors/DWDN_ClientLoadoutBehavior.cs` убран избыточный клиентский `Agent.Main.Equipment?.CheckLoadedAmmos()` из `OnMyAgentSpawnedFromVisual()`.
+- **Верификация:** `DWDN_Script.csproj` (0 ошибок, 0 предупреждений), `DWDN_Script.Server.csproj` (0 ошибок, 0 предупреждений), `Tools/MechanicsTester --cli` (30/30 PASSED).
