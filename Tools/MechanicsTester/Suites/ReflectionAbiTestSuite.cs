@@ -51,9 +51,9 @@ namespace DWDN_MechanicsTester.Suites
 
             RunTest(suite, "Test_Server_Engine_Assemblies_Exist", () =>
             {
-                // На чистой машине выделенный сервер может отсутствовать — это не поломка мода.
+                // On a clean machine the dedicated server may be absent — that is not a mod breakage.
                 if (!Directory.Exists(serverBinDir))
-                    Assert.Skip($"Выделенный сервер не установлен (bin не найден): {serverBinDir}");
+                    Assert.Skip($"Dedicated server is not installed (bin not found): {serverBinDir}");
                 string mbServerPath = Path.Combine(serverBinDir, "TaleWorlds.MountAndBlade.dll");
                 Assert.IsTrue(File.Exists(mbServerPath), "Серверный TaleWorlds.MountAndBlade.dll должен существовать");
             });

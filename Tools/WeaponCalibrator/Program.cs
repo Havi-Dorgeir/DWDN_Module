@@ -142,7 +142,7 @@ public static class Program
     private static string FindModRoot(string fallback)
     {
         if (Directory.Exists(fallback)) return fallback;
-        // Корень модуля — ближайший предок exe с SubModule.xml (клон любого имени/места)
+        // Module root = nearest exe ancestor containing SubModule.xml (clone of any name/location)
         DirectoryInfo dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
         while (dir != null)
         {
@@ -160,7 +160,7 @@ public static class Program
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
 
         string modPath = FindModRoot(@"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRY");
-        // banAImod — scratch-хаб автора; на других машинах вывод идёт в gitignored Tools/WeaponCalibrator/output
+        // banAImod is the author's scratch hub; on other machines output goes to gitignored Tools/WeaponCalibrator/output
         string outputDir = Directory.Exists(@"d:\banAImod")
             ? @"d:\banAImod\WeaponCalibrator\output"
             : Path.Combine(modPath, @"Tools\WeaponCalibrator\output");

@@ -364,7 +364,7 @@ namespace ModValidator
                         Summary = $"Мусорный файл-копия '{fileName}' лежит прямо в рабочей папке ModuleData!",
                         Details = $"Путь: {capturedFile}",
                         ImpactExplanation = "Мусорные копии XML в ModuleData путают мододелов и при пакетной загрузке папок (например mpitems/) вызывают дублирование ID и перезапись предметов.",
-                        AutoFixDescription = "Переместить мусорную копию в архив архивных XML (banAImod или Tools/ModValidator/output/archived_stray_xmls)",
+                        AutoFixDescription = "Move the stray copy to the XML archive (banAImod or Tools/ModValidator/output/archived_stray_xmls)",
                         AutoFixAction = () =>
                         {
                             string archDir = Directory.Exists(@"d:\banAImod")

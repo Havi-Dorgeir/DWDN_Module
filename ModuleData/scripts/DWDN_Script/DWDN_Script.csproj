@@ -15,25 +15,25 @@
   </PropertyGroup>
 
   <!--
-    Папка игры (Mount & Blade II Bannerlord), против библиотек которой собирается
-    клиент. Задаётся так (по убыванию приоритета):
+    Bannerlord game folder (Mount & Blade II Bannerlord) whose libraries the client
+    builds against. Configured as (highest priority first):
       dotnet build -p:BannerlordDir="D:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord"
-      переменная окружения BANNERLORD_DIR
-      по умолчанию — модуль лежит в <игра>\Modules\<модуль>: пять уровней
-      вверх от проекта (ModuleData\scripts\DWDN_Script).
-    Серверная сборка рядом устроена так же: BannerlordServerDir / BANNERLORD_SERVER_DIR.
+      BANNERLORD_DIR environment variable
+      default — the module sits in <game>\Modules\<module>: five levels up
+      from the project (ModuleData\scripts\DWDN_Script).
+    The server build next door works the same way: BannerlordServerDir / BANNERLORD_SERVER_DIR.
   -->
   <PropertyGroup>
     <BannerlordDir Condition=" '$(BannerlordDir)' == '' ">$(BANNERLORD_DIR)</BannerlordDir>
     <BannerlordDir Condition=" '$(BannerlordDir)' == '' ">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\..\..\..'))</BannerlordDir>
     <BannerlordClientBin>$(BannerlordDir)\bin\Win64_Shipping_Client</BannerlordClientBin>
-    <!-- Проброс папки выделенного сервера в дочернюю серверную сборку (env наследуется и так). -->
+    <!-- Forward the dedicated-server folder into the child server build (the env var is inherited anyway). -->
     <DWDN_ServerDirArg Condition=" '$(BannerlordServerDir)' != '' ">-p:BannerlordServerDir="$(BannerlordServerDir)"</DWDN_ServerDirArg>
   </PropertyGroup>
 
   <Target Name="DWDN_CheckClientLibs" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition=" !Exists('$(BannerlordClientBin)\TaleWorlds.MountAndBlade.dll') "
-           Text="Не найдены клиентские библиотеки Bannerlord в '$(BannerlordClientBin)'. Укажите папку игры: dotnet build -p:BannerlordDir=&quot;...\Mount &amp; Blade II Bannerlord&quot; или переменной окружения BANNERLORD_DIR." />
+           Text="Bannerlord client libraries not found in '$(BannerlordClientBin)'. Specify the game folder: dotnet build -p:BannerlordDir=&quot;...\Mount &amp; Blade II Bannerlord&quot; or the BANNERLORD_DIR environment variable." />
   </Target>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
@@ -213,7 +213,7 @@
     сервера: под .NET Framework 4.7.2 новый сервер её не загрузит. Прежняя
     конфигурация Server этого проекта снята. Клиентская сборка зовёт серверную
     следом, как и раньше; путь к серверу — см. шапку DWDN_Script.Server.csproj.
-    На машине без выделенного сервера серверную сборку можно пропустить:
+    On a machine without a Dedicated Server the server build can be skipped:
     dotnet build ... -p:DWDNSkipServerBuild=true
   -->
   <Target Name="PostBuildServerNet8" AfterTargets="PostBuildEvent" Condition=" '$(DWDNSkipServerBuild)' != 'true' ">

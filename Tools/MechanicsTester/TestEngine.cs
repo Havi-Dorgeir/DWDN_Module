@@ -17,8 +17,8 @@ namespace DWDN_MechanicsTester
         }
 
         /// <summary>
-        /// Корень модуля — ближайший предок startDir, содержащий SubModule.xml.
-        /// Имя папки не проверяется: клон может лежать где угодно и называться как угодно.
+        /// Module root = the nearest ancestor of startDir containing SubModule.xml.
+        /// The folder name is not checked: the clone may live anywhere and be named anything.
         /// </summary>
         public static string? FindModRoot(string startDir)
         {
@@ -31,8 +31,8 @@ namespace DWDN_MechanicsTester
         }
 
         /// <summary>
-        /// Папка игры: сначала BANNERLORD_DIR (env или явный аргумент), затем
-        /// <игра>\Modules\<модуль> от корня мода, затем steamapps\common\Mount & Blade II Bannerlord.
+        /// Game folder: BANNERLORD_DIR first (env or explicit argument), then
+        /// <game>\Modules\<module> derived from the mod root, then steamapps\common\Mount & Blade II Bannerlord.
         /// </summary>
         public static string? FindBannerlordDir(string? modRoot, string? bannerlordDirEnv = null)
         {
@@ -60,8 +60,8 @@ namespace DWDN_MechanicsTester
         }
 
         /// <summary>
-        /// bin выделенного сервера: BANNERLORD_SERVER_DIR (env или явный аргумент), иначе
-        /// <steamapps\common>\Mount & Blade II Dedicated Server рядом с папкой игры.
+        /// Dedicated server bin: BANNERLORD_SERVER_DIR (env or explicit argument), otherwise
+        /// <steamapps\common>\Mount & Blade II Dedicated Server next to the game folder.
         /// </summary>
         public static string? FindServerBinDir(string? bannerlordDir, string? serverDirEnv = null)
         {
@@ -115,43 +115,43 @@ namespace DWDN_MechanicsTester
             logger?.Invoke("================================================================================");
 
             // 1. Сюита Сетевых пакетов
-            logger?.Invoke("\n[1/7] Запуск NetworkTestSuite...");
+            logger?.Invoke("\n[1/7] Running NetworkTestSuite...");
             var netSuite = NetworkTestSuite.Run();
             report.Suites.Add(netSuite);
             LogSuite(logger, netSuite);
 
             // 2. Сюита Лодаутов и Античита
-            logger?.Invoke("\n[2/7] Запуск DuchyLoadoutTestSuite...");
+            logger?.Invoke("\n[2/7] Running DuchyLoadoutTestSuite...");
             var loadoutSuite = DuchyLoadoutTestSuite.Run(DuchyManagerPath);
             report.Suites.Add(loadoutSuite);
             LogSuite(logger, loadoutSuite);
 
             // 3. Сюита Тактической Ауры и Второго дыхания
-            logger?.Invoke("\n[3/7] Запуск BannerAuraTestSuite...");
+            logger?.Invoke("\n[3/7] Running BannerAuraTestSuite...");
             var auraSuite = BannerAuraTestSuite.Run();
             report.Suites.Add(auraSuite);
             LogSuite(logger, auraSuite);
 
             // 4. Сюита Походной Артиллерийской Упряжки
-            logger?.Invoke("\n[4/7] Запуск ArtilleryTrainTestSuite...");
+            logger?.Invoke("\n[4/7] Running ArtilleryTrainTestSuite...");
             var artySuite = ArtilleryTrainTestSuite.Run();
             report.Suites.Add(artySuite);
             LogSuite(logger, artySuite);
 
             // 5. Сюита ABI и Рефлексии движка
-            logger?.Invoke("\n[5/7] Запуск ReflectionAbiTestSuite...");
+            logger?.Invoke("\n[5/7] Running ReflectionAbiTestSuite...");
             var abiSuite = ReflectionAbiTestSuite.Run(ClientBinDir, ServerBinDir, ModClientDll, ModServerDll);
             report.Suites.Add(abiSuite);
             LogSuite(logger, abiSuite);
 
-            // 6. Сюита Admin Tools и Модерации
-            logger?.Invoke("\n[6/7] Запуск AdminToolsTestSuite...");
+            // 6. Admin Tools & moderation suite
+            logger?.Invoke("\n[6/7] Running AdminToolsTestSuite...");
             var adminSuite = AdminToolsTestSuite.Run();
             report.Suites.Add(adminSuite);
             LogSuite(logger, adminSuite);
 
-            // 7. Сюита поиска путей сборки (клон в любой папке, issue #3)
-            logger?.Invoke("\n[7/7] Запуск PathDiscoveryTestSuite...");
+            // 7. Build-path discovery suite (clone in any folder, issue #3)
+            logger?.Invoke("\n[7/7] Running PathDiscoveryTestSuite...");
             var pathSuite = PathDiscoveryTestSuite.Run();
             report.Suites.Add(pathSuite);
             LogSuite(logger, pathSuite);

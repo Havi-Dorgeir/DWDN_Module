@@ -47,7 +47,7 @@ namespace DWDN_MechanicsTester
         public TestAssertionException(string message) : base(message) { }
     }
 
-    /// <summary>Бросается, когда тест нельзя выполнить в данном окружении (например, нет выделенного сервера).</summary>
+    /// <summary>Thrown when a test cannot run in the current environment (e.g. no dedicated server installed).</summary>
     public class TestSkipException : Exception
     {
         public TestSkipException(string message) : base(message) { }

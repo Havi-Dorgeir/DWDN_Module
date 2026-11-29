@@ -74,7 +74,7 @@ namespace ModValidator
         {
             if (!Directory.Exists(_modRoot))
             {
-                // Корень модуля — ближайший предок exe с SubModule.xml (клон любого имени/места)
+                // Module root = nearest exe ancestor containing SubModule.xml (clone of any name/location)
                 DirectoryInfo dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
                 while (dir != null)
                 {
@@ -103,7 +103,7 @@ namespace ModValidator
                     }
                 }
             }
-            // banAImod —scratch-хаб автора; на других машинах вывод идёт в gitignored Tools/ModValidator/output
+            // banAImod is the author's scratch hub; on other machines output goes to gitignored Tools/ModValidator/output
             if (!Directory.Exists(@"d:\banAImod"))
             {
                 _outDir = Path.Combine(_modRoot, @"Tools\ModValidator\output");

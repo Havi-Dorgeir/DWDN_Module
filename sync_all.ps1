@@ -1,27 +1,27 @@
 <#
 .SYNOPSIS
-    Синхронизация DWDN: рабочая копия модуля -> Dedicated Server (DaewdenM + DWDN_TRY),
-    bin выделенного сервера и опциональное зеркало banAImod.
+    DWDN synchronization: working module copy -> Dedicated Server (DaewdenM + DWDN_TRY),
+    the dedicated server bin folder and the optional banAImod mirror.
 
 .PARAMETER ModuleDir
-    Рабочая копия модуля (клон/checkout с SubModule.xml). По умолчанию — папка скрипта,
-    а если её нет — прежний путь автора E:\...\Modules\DWDN_TRY.
+    Working module copy (clone/checkout with SubModule.xml). Defaults to the script's
+    folder, and if there is none — the author's previous E:\...\Modules\DWDN_TRY path.
 
 .PARAMETER BannerlordDir
-    Папка игры "Mount & Blade II Bannerlord". По умолчанию: переменная окружения
-    BANNERLORD_DIR, иначе расположение модуля в <игра>\Modules\<модуль>, иначе
-    Steam steamapps\common, иначе прежний путь автора на E:.
+    The "Mount & Blade II Bannerlord" game folder. Defaults to the BANNERLORD_DIR
+    environment variable, otherwise the module's <game>\Modules\<module> location,
+    otherwise Steam steamapps\common, otherwise the author's previous E: path.
 
 .PARAMETER DedicatedServerDir
-    Корень выделенного сервера "Mount & Blade II Dedicated Server". По умолчанию:
-    переменная окружения BANNERLORD_SERVER_DIR, иначе <steamapps\common>\Mount & Blade II Dedicated Server.
+    The "Mount & Blade II Dedicated Server" root. Defaults to the BANNERLORD_SERVER_DIR
+    environment variable, otherwise <steamapps\common>\Mount & Blade II Dedicated Server.
 
 .PARAMETER BanAiDir
-    Дополнительное зеркало разработчика (по умолчанию d:\banAImod\DWDN_TRY — используется,
-    только если d:\banAImod существует). Значение "-" полностью отключает зеркало.
+    Additional developer mirror (defaults to d:\banAImod\DWDN_TRY — used only when
+    d:\banAImod exists). The value "-" disables the mirror entirely.
 
 .PARAMETER Force
-    Не спрашивать подтверждение перед завершением процессов игры/сервера.
+    Do not ask for confirmation before stopping game/server processes.
 
 .EXAMPLE
     .\sync_all.ps1 -BannerlordDir "D:\Games\Mount & Blade II Bannerlord" -BanAiDir "-" -Force

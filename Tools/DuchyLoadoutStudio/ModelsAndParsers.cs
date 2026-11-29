@@ -1304,7 +1304,7 @@ public static class StudioDataLoader
                 if (Directory.Exists(candidate)) return candidate;
             }
 
-            // Клон вне папки игры: Native ищем в BANNERLORD_DIR
+            // Clone outside the game folder: look for Native under BANNERLORD_DIR
             string envGame = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? "";
             if (!string.IsNullOrEmpty(envGame))
             {

@@ -74,6 +74,7 @@ Before complex tasks involving the engine, native code, assets or decompilation,
 4. **Check before committing:** after code edits, build both DLLs (`Client` + `Server`) and run `Tools/MechanicsTester`.
 5. **Synopsis for other AIs:** read the latest entries in [`docs/CHRONICLE.md`](docs/CHRONICLE.md) before starting, and briefly record your significant findings/decisions there.
 6. **Branch flow:** all development goes `feature/*` / `fix/*` → PR into `development` → merge into `main` (owner only, `@Havi-Dorgeir`), which automatically creates a release.
+7. **Language:** code comments, console/UI message strings, commit messages, PR texts and review replies must be written in English (user-facing docs like `README.md`/`docs/` stay in Russian).
 
 ### 0.4. Documentation map (`docs/`)
 
