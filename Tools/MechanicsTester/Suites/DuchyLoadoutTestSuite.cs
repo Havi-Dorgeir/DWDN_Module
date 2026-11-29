@@ -225,6 +225,14 @@ namespace DWDN_MechanicsTester.Suites
                 Assert.IsTrue(xmlClasses != null && xmlClasses.Count >= 13, $"Ожидается >= 13 активных классов в dwdn_loadouts.xml (найдено: {xmlClasses?.Count})");
                 var badItems = loadoutsDoc.SelectNodes("//Item[starts-with(@id, 'Item.')]");
                 Assert.IsTrue(badItems == null || badItems.Count == 0, "В dwdn_loadouts.xml обнаружен запрещённый префикс 'Item.'!");
+
+                // 6. Защита от регрессии при мержах: dwdn_ratay_falchion_blade обязан быть во всех 3 файлах крафта
+                string cpText = File.ReadAllText(Path.Combine(moduleDataDir, "crafting_pieces.xml"));
+                string ctText = File.ReadAllText(Path.Combine(moduleDataDir, "crafting_templates.xml"));
+                string wdText = File.ReadAllText(Path.Combine(moduleDataDir, "weapon_descriptions.xml"));
+                Assert.IsTrue(cpText.Contains("id=\"dwdn_ratay_falchion_blade\""), "dwdn_ratay_falchion_blade отсутствует в crafting_pieces.xml");
+                Assert.IsTrue(ctText.Contains("piece_id=\"dwdn_ratay_falchion_blade\""), "dwdn_ratay_falchion_blade отсутствует в crafting_templates.xml");
+                Assert.IsTrue(wdText.Contains("id=\"dwdn_ratay_falchion_blade\""), "dwdn_ratay_falchion_blade отсутствует в weapon_descriptions.xml (PrimaryWeapon будет null!)");
             });
 
             sw.Stop();

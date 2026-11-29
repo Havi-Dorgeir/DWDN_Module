@@ -27,7 +27,7 @@
 				swing_damage="15"
 				swing_damage_type="Blunt"
 				physics_material="metal_weapon"
-				position="0.0, 0.0, 0.0" />
+				position="0.0, 0.0, -1.25" />
 		</ItemComponent>
 		<Flags
 			DropOnWeaponChange="false"
