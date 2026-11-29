@@ -13,6 +13,28 @@
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+
+  <!--
+    Папка игры (Mount & Blade II Bannerlord), против библиотек которой собирается
+    клиент. Задаётся так (по убыванию приоритета):
+      dotnet build -p:BannerlordDir="D:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord"
+      переменная окружения BANNERLORD_DIR
+      по умолчанию — модуль лежит в <игра>\Modules\<модуль>: пять уровней
+      вверх от проекта (ModuleData\scripts\DWDN_Script).
+    Серверная сборка рядом устроена так же: BannerlordServerDir / BANNERLORD_SERVER_DIR.
+  -->
+  <PropertyGroup>
+    <BannerlordDir Condition=" '$(BannerlordDir)' == '' ">$(BANNERLORD_DIR)</BannerlordDir>
+    <BannerlordDir Condition=" '$(BannerlordDir)' == '' ">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\..\..\..'))</BannerlordDir>
+    <BannerlordClientBin>$(BannerlordDir)\bin\Win64_Shipping_Client</BannerlordClientBin>
+    <!-- Проброс папки выделенного сервера в дочернюю серверную сборку (env наследуется и так). -->
+    <DWDN_ServerDirArg Condition=" '$(BannerlordServerDir)' != '' ">-p:BannerlordServerDir="$(BannerlordServerDir)"</DWDN_ServerDirArg>
+  </PropertyGroup>
+
+  <Target Name="DWDN_CheckClientLibs" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition=" !Exists('$(BannerlordClientBin)\TaleWorlds.MountAndBlade.dll') "
+           Text="Не найдены клиентские библиотеки Bannerlord в '$(BannerlordClientBin)'. Укажите папку игры: dotnet build -p:BannerlordDir=&quot;...\Mount &amp; Blade II Bannerlord&quot; или переменной окружения BANNERLORD_DIR." />
+  </Target>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
@@ -43,59 +65,59 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Xml" />
     <Reference Include="System.Numerics.Vectors">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\System.Numerics.Vectors.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\System.Numerics.Vectors.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Core">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Core.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Core.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.DotNet">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.DotNet.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.DotNet.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Engine">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Engine.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Engine.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.InputSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.InputSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.InputSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Library">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Library.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Library.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Localization">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Localization.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Localization.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.Diamond">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Diamond.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.Diamond.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.Multiplayer">
-      <HintPath>..\..\..\..\..\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.dll</HintPath>
+      <HintPath>$(BannerlordDir)\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Network">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Network.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Network.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.ObjectSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.ObjectSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.ObjectSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.PlayerServices">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.PlayerServices.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.PlayerServices.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.ScreenSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.ScreenSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.ScreenSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
@@ -103,43 +125,43 @@
   <!-- Клиентские UI-референсы (ТОЛЬКО для Клиента, отсутствуют на Dedicated Server) -->
   <ItemGroup Condition=" '$(Configuration)' != 'Server' ">
     <Reference Include="TaleWorlds.Core.ViewModelCollection">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Core.ViewModelCollection.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Core.ViewModelCollection.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Engine.GauntletUI">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Engine.GauntletUI.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Engine.GauntletUI.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.GauntletUI">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.GauntletUI.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.GauntletUI.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.GauntletUI.Data">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.GauntletUI.Data.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.GauntletUI.Data.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.GauntletUI.PrefabSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.GauntletUI.PrefabSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.GauntletUI.PrefabSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.GauntletUI.Widgets">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.GauntletUI.Widgets.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.GauntletUI.Widgets.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.View">
-      <HintPath>..\..\..\..\..\Modules\Native\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.View.dll</HintPath>
+      <HintPath>$(BannerlordDir)\Modules\Native\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.View.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.ViewModelCollection">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.ViewModelCollection.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.ViewModelCollection.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.TwoDimension">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.TwoDimension.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.TwoDimension.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.Multiplayer.GauntletUI">
-      <HintPath>..\..\..\..\..\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.GauntletUI.dll</HintPath>
+      <HintPath>$(BannerlordDir)\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.GauntletUI.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
@@ -191,8 +213,10 @@
     сервера: под .NET Framework 4.7.2 новый сервер её не загрузит. Прежняя
     конфигурация Server этого проекта снята. Клиентская сборка зовёт серверную
     следом, как и раньше; путь к серверу — см. шапку DWDN_Script.Server.csproj.
+    На машине без выделенного сервера серверную сборку можно пропустить:
+    dotnet build ... -p:DWDNSkipServerBuild=true
   -->
-  <Target Name="PostBuildServerNet8" AfterTargets="PostBuildEvent">
-    <Exec Command="dotnet build &quot;$(MSBuildProjectDirectory)\..\DWDN_Script.Server\DWDN_Script.Server.csproj&quot; -c Release" />
+  <Target Name="PostBuildServerNet8" AfterTargets="PostBuildEvent" Condition=" '$(DWDNSkipServerBuild)' != 'true' ">
+    <Exec Command="dotnet build &quot;$(MSBuildProjectDirectory)\..\DWDN_Script.Server\DWDN_Script.Server.csproj&quot; -c Release $(DWDN_ServerDirArg)" />
   </Target>
 </Project>

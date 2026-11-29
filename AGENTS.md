@@ -34,6 +34,8 @@ Basic build and check commands:
 ```powershell
 # Build the client (automatically pulls in the server DLL)
 dotnet build ModuleData/scripts/DWDN_Script/DWDN_Script.csproj -c Release
+# From outside <Bannerlord>\Modules: -p:BannerlordDir="D:\...\Mount & Blade II Bannerlord"
+#   (or env BANNERLORD_DIR); without a Dedicated Server add -p:DWDNSkipServerBuild=true
 
 # Build only the dedicated server (.NET 8)
 dotnet build ModuleData/scripts/DWDN_Script.Server/DWDN_Script.Server.csproj -c Release
@@ -119,8 +121,7 @@ flowchart TD
 ### Physical paths
 
 1. **This Git repository (source of truth):** `https://github.com/Havi-Dorgeir/DWDN_Module`.
-   It has to be cloned into the game's Modules folder under the exact name `DWDN_TRY`, because the client project resolves the game libraries through relative paths:
-   `<Bannerlord>\Modules\DWDN_TRY`
+   The author's working clone lives in the game's Modules folder (`<Bannerlord>\Modules\DWDN_TRY`), but any clone location works: the client project resolves game libraries through the `BannerlordDir` property (see section 2), and `Tools/` find the module root via `SubModule.xml`.
    *Compilation and local testing happen here; see [README.md](README.md) for the build commands.*
 2. **Dedicated Server:**
    `<DedicatedServer>\Modules\DaewdenM`
@@ -130,12 +131,15 @@ flowchart TD
 ---
 
 ## 2. BUILD AND SYNCHRONIZATION CYCLE
-**CRITICAL RULE:**  
-`DWDN_Script.csproj` is configured with relative `HintPath` paths of the form `..\..\..\..\..\bin\Win64_Shipping_Client\`.  
-Therefore the project must be compiled **ONLY** when the repository sits inside the game's Modules folder:
-`<Bannerlord>\Modules\DWDN_TRY\ModuleData\scripts\DWDN_Script\DWDN_Script.csproj`
+**GAME PATH RESOLUTION:**  
+`DWDN_Script.csproj` resolves game libraries through the `BannerlordDir` property (priority order):
+1. `dotnet build -p:BannerlordDir="D:\...\Mount & Blade II Bannerlord"`
+2. Environment variable `BANNERLORD_DIR`
+3. Default: five levels up from the project — the game folder when the module sits in `<game>\Modules\<module>`.
 
-**Build commands via the .NET CLI** (from the repository root, which has to sit at `<Bannerlord>\Modules\DWDN_TRY`):
+The server project mirrors this with `BannerlordServerDir` / `BANNERLORD_SERVER_DIR`. A missing game folder produces a single friendly MSBuild error instead of 20 broken references. On a machine without a Dedicated Server the client can be built alone with `-p:DWDNSkipServerBuild=true`.
+
+**Build commands via the .NET CLI** (work from a clone at any location):
 ```powershell
 # 1. Client DLL (net472) -> bin\Win64_Shipping_Client
 dotnet build ModuleData/scripts/DWDN_Script/DWDN_Script.csproj -c Release
@@ -143,7 +147,10 @@ dotnet build ModuleData/scripts/DWDN_Script/DWDN_Script.csproj -c Release
 # 2. Server DLL (net8.0) -> bin\Win64_Shipping_Server
 dotnet build ModuleData/scripts/DWDN_Script.Server/DWDN_Script.Server.csproj -c Release
 
-# 3. Spread the build over all nodes (client, local mirror, DaewdenM on the server)
+# 3. Spread the build over all nodes (client, local mirror, DaewdenM on the server).
+#    Paths are parameters with auto-discovery defaults: -ModuleDir, -BannerlordDir,
+#    -DedicatedServerDir, -BanAiDir ("-" disables the mirror); -Force skips the
+#    process-stop confirmation (only exact-name game/server processes are stopped).
 .\sync_all.ps1
 ```
 

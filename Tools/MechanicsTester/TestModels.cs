@@ -47,6 +47,12 @@ namespace DWDN_MechanicsTester
         public TestAssertionException(string message) : base(message) { }
     }
 
+    /// <summary>Бросается, когда тест нельзя выполнить в данном окружении (например, нет выделенного сервера).</summary>
+    public class TestSkipException : Exception
+    {
+        public TestSkipException(string message) : base(message) { }
+    }
+
     public static class Assert
     {
         public static void IsTrue(bool condition, string message)
@@ -83,6 +89,11 @@ namespace DWDN_MechanicsTester
         public static void Fail(string message)
         {
             throw new TestAssertionException($"[FAIL] {message}");
+        }
+
+        public static void Skip(string reason)
+        {
+            throw new TestSkipException($"[SKIP] {reason}");
         }
     }
 }

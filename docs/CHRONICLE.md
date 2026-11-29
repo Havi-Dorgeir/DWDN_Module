@@ -2895,3 +2895,15 @@ if (this._isInWeaponCameraMode)
   3. `SyncEnginesToPeer`: для поздно подключившихся клиентов после `SyncArtilleryDescendantsMessage` дополнительно отправляется `NetworkMessages.FromServer.SyncObjectHitpoints` с актуальным `HitPoint`.
   4. `OnMissionTick`: на клиенте при `engine.Destructable.IsDestroyed`, если сущность всё ещё в состоянии `clean` (утилизирована сервером без боевого разрушения на обломки), вызывается `FadeOut(0.5f, false)` для `RootEntity` и `CartEntity`.
 - **Верификация:** `DWDN_Script.csproj` (0 ошибок), `DWDN_Script.Server.csproj` (0 ошибок, 0 предупреждений), `MechanicsTester --cli` (30/30 PASSED).
+
+---
+
+### Сессия 2026-11-29 — Независимые от путей сборка и синхронизация (`maksimampl-path-independent-build-sync`, issue #3)
+
+- **Проблема:** проект собирался только из `<Bannerlord>\Modules\DWDN_TRY` (все `HintPath` в `DWDN_Script.csproj` — относительные `..\..\..\..\..\`), `sync_all.ps1` жёстко прописывал пути на `E:`/`d:\banAImod` и wildcard-убийством `*Bannerlord*`/`*DedicatedCustomServer*` гасил чужие процессы; тулзы `Tools/` требовали папку с именем `DWDN_TRY`.
+- **Решение:**
+  1. `DWDN_Script.csproj`: свойство `BannerlordDir` (`-p:` -> env `BANNERLORD_DIR` -> «модуль в `Modules`»), все `HintPath` через него, таргет `DWDN_CheckClientLibs` с одной понятной ошибкой вместо 24 битых ссылок; `PostBuildServerNet8` прокидывает `BannerlordServerDir` и пропускается через `-p:DWDNSkipServerBuild=true` (машина без выделенного сервера).
+  2. `sync_all.ps1`: `param()` (`-ModuleDir`, `-BannerlordDir`, `-DedicatedServerDir`, `-BanAiDir` c «-»-отключением, `-Force`) с авто-определением (env -> `Modules`-расположение -> `steamapps\common` -> кандидаты SteamLibrary -> прежний `E:`); процессы гасятся только по точным именам (`Bannerlord`, `Bannerlord.x64`, `Bannerlord.Native`, `DedicatedCustomServer`, `DedicatedCustomServer.Starter`) и только после `Read-Host [y/N]`; создаваются `ModuleData\scripts` зеркала/сервера, чтобы синх на свежий Dedicated Server не падал.
+  3. `Tools/`: корень мода ищется подъёмом до `SubModule.xml` без проверки имени папки (MechanicsTester/ModValidator/WeaponCalibrator), добавлены env-переопределения `BANNERLORD_DIR`/`BANNERLORD_SERVER_DIR`; вывод `d:\banAImod` заменен на gitignored `Tools/*/output`, когда banAImod нет.
+  4. MechanicsTester: новая сюита `PathDiscoveryTestSuite` (6 тестов, incl. регрессия на отсутствие wildcard-убийств в sync_all.ps1), `TestSkipException`/`Assert.Skip` — тест серверных библиотек теперь SKIP без выделенного сервера, а не FAIL.
+- **Верификация:** сборка клиента из worktree вне папки игры (`-p:BannerlordDir=...`, 0 ошибок); friendly-error при заведомо неверном пути; `MechanicsTester --cli`: exit 0 (было 3 FAIL на этой машине — два читали устаревшую копию `E:\...\DWDN_TRY`); интеграционный прогон `sync_all.ps1` на temp-раскладке (8/8 проверок копирования, процессы не тронуты); env-override `BANNERLORD_DIR`/`BANNERLORD_SERVER_DIR` подтверждён.

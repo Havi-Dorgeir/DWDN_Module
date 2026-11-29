@@ -74,10 +74,11 @@ namespace ModValidator
         {
             if (!Directory.Exists(_modRoot))
             {
+                // Корень модуля — ближайший предок exe с SubModule.xml (клон любого имени/места)
                 DirectoryInfo dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
                 while (dir != null)
                 {
-                    if (dir.Name.Equals("DWDN_TRY", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(dir.FullName, "SubModule.xml")))
+                    if (File.Exists(Path.Combine(dir.FullName, "SubModule.xml")))
                     {
                         _modRoot = dir.FullName;
                         break;
@@ -87,11 +88,25 @@ namespace ModValidator
             }
             if (!Directory.Exists(_gameModulesRoot))
             {
-                DirectoryInfo modDir = new DirectoryInfo(_modRoot);
-                if (modDir.Parent != null)
+                string envGame = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? "";
+                string envModules = string.IsNullOrEmpty(envGame) ? "" : Path.Combine(envGame, "Modules");
+                if (Directory.Exists(envModules))
                 {
-                    _gameModulesRoot = modDir.Parent.FullName;
+                    _gameModulesRoot = envModules;
                 }
+                else
+                {
+                    DirectoryInfo modDir = new DirectoryInfo(_modRoot);
+                    if (modDir.Parent != null && modDir.Parent.Name.Equals("Modules", StringComparison.OrdinalIgnoreCase))
+                    {
+                        _gameModulesRoot = modDir.Parent.FullName;
+                    }
+                }
+            }
+            // banAImod —scratch-хаб автора; на других машинах вывод идёт в gitignored Tools/ModValidator/output
+            if (!Directory.Exists(@"d:\banAImod"))
+            {
+                _outDir = Path.Combine(_modRoot, @"Tools\ModValidator\output");
             }
         }
 

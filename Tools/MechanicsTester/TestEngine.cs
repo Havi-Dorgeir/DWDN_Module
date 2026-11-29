@@ -16,41 +16,87 @@ namespace DWDN_MechanicsTester
             ResolveUniversalPaths();
         }
 
+        /// <summary>
+        /// Корень модуля — ближайший предок startDir, содержащий SubModule.xml.
+        /// Имя папки не проверяется: клон может лежать где угодно и называться как угодно.
+        /// </summary>
+        public static string? FindModRoot(string startDir)
+        {
+            for (var dir = new DirectoryInfo(startDir); dir != null; dir = dir.Parent)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "SubModule.xml")))
+                    return dir.FullName;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Папка игры: сначала BANNERLORD_DIR (env или явный аргумент), затем
+        /// <игра>\Modules\<модуль> от корня мода, затем steamapps\common\Mount & Blade II Bannerlord.
+        /// </summary>
+        public static string? FindBannerlordDir(string? modRoot, string? bannerlordDirEnv = null)
+        {
+            if (!string.IsNullOrWhiteSpace(bannerlordDirEnv) &&
+                Directory.Exists(Path.Combine(bannerlordDirEnv, "bin", "Win64_Shipping_Client")))
+                return bannerlordDirEnv;
+
+            if (string.IsNullOrEmpty(modRoot)) return null;
+
+            var modulesDir = Directory.GetParent(modRoot);
+            var gameDir = modulesDir?.Parent;
+            if (modulesDir != null && gameDir != null &&
+                modulesDir.Name.Equals("Modules", StringComparison.OrdinalIgnoreCase) &&
+                Directory.Exists(Path.Combine(gameDir.FullName, "bin", "Win64_Shipping_Client")))
+                return gameDir.FullName;
+
+            for (var dir = new DirectoryInfo(modRoot); dir != null; dir = dir.Parent)
+            {
+                if (!dir.Name.Equals("common", StringComparison.OrdinalIgnoreCase)) continue;
+                string candidate = Path.Combine(dir.FullName, "Mount & Blade II Bannerlord");
+                if (Directory.Exists(Path.Combine(candidate, "bin", "Win64_Shipping_Client")))
+                    return candidate;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// bin выделенного сервера: BANNERLORD_SERVER_DIR (env или явный аргумент), иначе
+        /// <steamapps\common>\Mount & Blade II Dedicated Server рядом с папкой игры.
+        /// </summary>
+        public static string? FindServerBinDir(string? bannerlordDir, string? serverDirEnv = null)
+        {
+            if (!string.IsNullOrWhiteSpace(serverDirEnv))
+            {
+                string inEnv = Path.Combine(serverDirEnv, "bin", "Win64_Shipping_Server");
+                return Directory.Exists(inEnv) ? inEnv : serverDirEnv;
+            }
+            if (string.IsNullOrEmpty(bannerlordDir)) return null;
+
+            string? commonDir = Directory.GetParent(bannerlordDir)?.FullName;
+            if (string.IsNullOrEmpty(commonDir)) return null;
+            string serverBin = Path.Combine(commonDir, "Mount & Blade II Dedicated Server", "bin", "Win64_Shipping_Server");
+            return Directory.Exists(serverBin) ? serverBin : null;
+        }
+
         public void ResolveUniversalPaths()
         {
             try
             {
-                string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-                DirectoryInfo? dir = new DirectoryInfo(baseDir);
-                string? foundModDir = null;
-                string? foundCommon = null;
-
-                while (dir != null)
-                {
-                    if (dir.Name.Equals("DWDN_TRY", StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(dir.FullName, "SubModule.xml")))
-                    {
-                        foundModDir = dir.FullName;
-                    }
-                    if (dir.Name.Equals("common", StringComparison.OrdinalIgnoreCase))
-                    {
-                        foundCommon = dir.FullName;
-                    }
-                    dir = dir.Parent;
-                }
-
+                string? foundModDir = FindModRoot(AppDomain.CurrentDomain.BaseDirectory);
                 if (!string.IsNullOrEmpty(foundModDir))
                 {
                     DwdnTryDir = foundModDir;
                 }
 
-                if (!string.IsNullOrEmpty(foundCommon))
+                string? gameDir = FindBannerlordDir(foundModDir ?? DwdnTryDir, Environment.GetEnvironmentVariable("BANNERLORD_DIR"));
+                if (!string.IsNullOrEmpty(gameDir))
                 {
-                    string clientBin = Path.Combine(foundCommon, "Mount & Blade II Bannerlord", "bin", "Win64_Shipping_Client");
+                    string clientBin = Path.Combine(gameDir, "bin", "Win64_Shipping_Client");
                     if (Directory.Exists(clientBin)) ClientBinDir = clientBin;
-
-                    string serverBin = Path.Combine(foundCommon, "Mount & Blade II Dedicated Server", "bin", "Win64_Shipping_Server");
-                    if (Directory.Exists(serverBin)) ServerBinDir = serverBin;
                 }
+
+                string? serverBin = FindServerBinDir(gameDir, Environment.GetEnvironmentVariable("BANNERLORD_SERVER_DIR"));
+                if (!string.IsNullOrEmpty(serverBin)) ServerBinDir = serverBin;
             }
             catch { }
         }
@@ -69,40 +115,46 @@ namespace DWDN_MechanicsTester
             logger?.Invoke("================================================================================");
 
             // 1. Сюита Сетевых пакетов
-            logger?.Invoke("\n[1/5] Запуск NetworkTestSuite...");
+            logger?.Invoke("\n[1/7] Запуск NetworkTestSuite...");
             var netSuite = NetworkTestSuite.Run();
             report.Suites.Add(netSuite);
             LogSuite(logger, netSuite);
 
             // 2. Сюита Лодаутов и Античита
-            logger?.Invoke("\n[2/5] Запуск DuchyLoadoutTestSuite...");
+            logger?.Invoke("\n[2/7] Запуск DuchyLoadoutTestSuite...");
             var loadoutSuite = DuchyLoadoutTestSuite.Run(DuchyManagerPath);
             report.Suites.Add(loadoutSuite);
             LogSuite(logger, loadoutSuite);
 
             // 3. Сюита Тактической Ауры и Второго дыхания
-            logger?.Invoke("\n[3/5] Запуск BannerAuraTestSuite...");
+            logger?.Invoke("\n[3/7] Запуск BannerAuraTestSuite...");
             var auraSuite = BannerAuraTestSuite.Run();
             report.Suites.Add(auraSuite);
             LogSuite(logger, auraSuite);
 
             // 4. Сюита Походной Артиллерийской Упряжки
-            logger?.Invoke("\n[4/5] Запуск ArtilleryTrainTestSuite...");
+            logger?.Invoke("\n[4/7] Запуск ArtilleryTrainTestSuite...");
             var artySuite = ArtilleryTrainTestSuite.Run();
             report.Suites.Add(artySuite);
             LogSuite(logger, artySuite);
 
             // 5. Сюита ABI и Рефлексии движка
-            logger?.Invoke("\n[5/6] Запуск ReflectionAbiTestSuite...");
+            logger?.Invoke("\n[5/7] Запуск ReflectionAbiTestSuite...");
             var abiSuite = ReflectionAbiTestSuite.Run(ClientBinDir, ServerBinDir, ModClientDll, ModServerDll);
             report.Suites.Add(abiSuite);
             LogSuite(logger, abiSuite);
 
             // 6. Сюита Admin Tools и Модерации
-            logger?.Invoke("\n[6/6] Запуск AdminToolsTestSuite...");
+            logger?.Invoke("\n[6/7] Запуск AdminToolsTestSuite...");
             var adminSuite = AdminToolsTestSuite.Run();
             report.Suites.Add(adminSuite);
             LogSuite(logger, adminSuite);
+
+            // 7. Сюита поиска путей сборки (клон в любой папке, issue #3)
+            logger?.Invoke("\n[7/7] Запуск PathDiscoveryTestSuite...");
+            var pathSuite = PathDiscoveryTestSuite.Run();
+            report.Suites.Add(pathSuite);
+            LogSuite(logger, pathSuite);
 
             totalSw.Stop();
             report.TotalDurationMs = totalSw.Elapsed.TotalMilliseconds;
@@ -129,7 +181,9 @@ namespace DWDN_MechanicsTester
             logger($"{icon} {suite.SuiteName}: {suite.Passed}/{suite.Total} пройдено ({suite.DurationMs:F2} мс)");
             foreach (var tc in suite.Results)
             {
-                string tcIcon = tc.Status == TestStatus.Passed ? "  + " : "  ! [FAIL] ";
+                string tcIcon = tc.Status == TestStatus.Passed ? "  + "
+                              : tc.Status == TestStatus.Skipped ? "  - [SKIP] "
+                              : "  ! [FAIL] ";
                 logger($"{tcIcon}{tc.Name} ({tc.DurationMs:F2} мс) — {tc.Message}");
                 if (tc.Status == TestStatus.Failed && !string.IsNullOrEmpty(tc.StackTrace))
                 {

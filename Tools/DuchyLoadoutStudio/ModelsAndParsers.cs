@@ -1303,6 +1303,14 @@ public static class StudioDataLoader
                 string candidate = Path.Combine(modulesDir, "Native");
                 if (Directory.Exists(candidate)) return candidate;
             }
+
+            // Клон вне папки игры: Native ищем в BANNERLORD_DIR
+            string envGame = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? "";
+            if (!string.IsNullOrEmpty(envGame))
+            {
+                string envNative = Path.Combine(envGame, "Modules", "Native");
+                if (Directory.Exists(envNative)) return envNative;
+            }
         }
         catch { }
         return @"E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\Native";
