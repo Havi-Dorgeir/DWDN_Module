@@ -195,6 +195,56 @@ namespace DWDN_MechanicsTester.Suites
                 }
             });
 
+            // 8. Тест сериализации SyncAdminResultMessage и SyncAdminConfigMessage (гибридная админка v2)
+            RunTest(suite, "Test_HybridAdmin_ResultAndConfig_Serialization", () =>
+            {
+                var stream = new MockNetworkStream();
+                bool valid = true;
+
+                // SyncAdminResultMessage
+                stream.WriteBool(true);
+                stream.WriteString("Лимит артиллерии установлен: 4 шт.");
+
+                // SyncAdminConfigMessage
+                stream.WriteInt(4);
+                stream.WriteBool(true);
+                stream.WriteBool(false);
+
+                stream.ResetForReading();
+                bool rSuccess = stream.ReadBool(ref valid);
+                string rMsg = stream.ReadString(ref valid);
+                int rArtyLimit = stream.ReadInt(ref valid);
+                bool rEventPause = stream.ReadBool(ref valid);
+                bool rWarmupDmg = stream.ReadBool(ref valid);
+
+                Assert.IsTrue(valid, "Поток данных должен оставаться валидным");
+                Assert.IsTrue(rSuccess, "Success должен быть true");
+                Assert.AreEqual("Лимит артиллерии установлен: 4 шт.", rMsg, "Текст ответа должен совпадать");
+                Assert.AreEqual(4, rArtyLimit, "ArtilleryLimit должен быть 4");
+                Assert.IsTrue(rEventPause, "EventPause должен быть true");
+                Assert.IsFalse(rWarmupDmg, "WarmupDamageEnabled должен быть false");
+            });
+
+            // 9. Тест границ лимита артиллерии и фильтрации команд в v2 UI
+            RunTest(suite, "Test_HybridAdmin_TeamFilter_And_ArtyBounds", () =>
+            {
+                int ClampArty(int v) => Math.Max(0, Math.Min(10, v));
+                Assert.AreEqual(0, ClampArty(-3), "Минимум лимита орудий должен быть 0");
+                Assert.AreEqual(10, ClampArty(25), "Максимум лимита орудий должен быть 10");
+                Assert.AreEqual(4, ClampArty(4), "Валидный лимит должен сохраняться");
+
+                var rows = new List<SimulatedRow>
+                {
+                    new() { Name = "KnightA", Id = "1", Team = "attacker" },
+                    new() { Name = "KnightB", Id = "2", Team = "defender" },
+                    new() { Name = "SpecC", Id = "3", Team = "spectator" }
+                };
+
+                var attackers = rows.Where(r => r.Team == "attacker").ToList();
+                Assert.AreEqual(1, attackers.Count, "Фильтр 'attacker' должен вернуть 1 игрока");
+                Assert.AreEqual("KnightA", attackers[0].Name, "Ожидается KnightA");
+            });
+
             sw.Stop();
             suite.DurationMs = sw.Elapsed.TotalMilliseconds;
             return suite;

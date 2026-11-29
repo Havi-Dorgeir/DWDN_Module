@@ -1,3 +1,4 @@
+using System.Reflection;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.MountAndBlade.Multiplayer.GauntletUI.Mission;
@@ -5,6 +6,7 @@ using TaleWorlds.MountAndBlade.View.MissionViews;
 using TaleWorlds.MountAndBlade.View.Screens;
 using TaleWorlds.ScreenSystem;
 using DWDN_Script.Client.UI;
+using DWDN_Script.Client.UI.Admin;
 
 namespace DWDN_Script.Client.Behaviors
 {
@@ -37,9 +39,17 @@ namespace DWDN_Script.Client.Behaviors
                 {
                     try
                     {
+                        // Сбрасываем _tryToInitialize и закрываем до UnregisterView (пока MissionScreen != null),
+                        // иначе OnMissionTick на следующем кадре вызовет OnToggled(true) при MissionScreen == null (NullReferenceException).
+                        vanillaLoadout.OnTryToggle(false);
+                        typeof(MissionGauntletClassLoadout)
+                            .GetField("_tryToInitialize", BindingFlags.Instance | BindingFlags.NonPublic)
+                            ?.SetValue(vanillaLoadout, false);
+
                         ((MissionView)vanillaLoadout).OnMissionScreenFinalize();
                         screen.UnregisterView((MissionView)vanillaLoadout);
-                        Debug.Print("[DWDN] Ванильный MissionGauntletClassLoadout успешно подавлен (UnregisterView).");
+                        Mission.RemoveMissionBehavior(vanillaLoadout);
+                        Debug.Print("[DWDN] Ванильный MissionGauntletClassLoadout успешно подавлен (UnregisterView + RemoveMissionBehavior).");
                     }
                     catch (System.Exception ex)
                     {
@@ -70,6 +80,19 @@ namespace DWDN_Script.Client.Behaviors
                     catch (System.Exception ex)
                     {
                         Debug.Print($"[DWDN ERROR] Ошибка при установке DWDN_ArtilleryHitchView: {ex}");
+                    }
+                }
+
+                if (Mission.GetMissionBehavior<DWDN_AdminMissionView>() == null)
+                {
+                    try
+                    {
+                        screen.AddMissionView(new DWDN_AdminMissionView());
+                        Debug.Print("[DWDN] DWDN_AdminMissionView успешно установлен через AddMissionView.");
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Debug.Print($"[DWDN ERROR] Ошибка при установке DWDN_AdminMissionView: {ex}");
                     }
                 }
 

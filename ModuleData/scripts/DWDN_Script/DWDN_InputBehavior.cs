@@ -35,33 +35,8 @@ namespace DWDN_Script
                 ));
             }
 
-            // Горячие клавиши Admin Tools: F10 или Insert
-            if (Input.IsKeyPressed(InputKey.F10) || Input.IsKeyPressed(InputKey.Insert))
-            {
-                var adminView = DWDN_AdminMissionView.Instance;
-                if (adminView != null)
-                {
-                    if (adminView.CanOpenAdminPanel())
-                    {
-                        adminView.TogglePanel();
-                    }
-                    else
-                    {
-                        adminView.PromptForAdminPassword();
-                    }
-                }
-                else
-                {
-                    InformationManager.DisplayMessage(new InformationMessage(
-                        "=== DWDN ADMIN TOOLS [F10/Insert] ===",
-                        Colors.Cyan
-                    ));
-                    InformationManager.DisplayMessage(new InformationMessage(
-                        "Авторизация в чате: !login 25 | Помощь: !help",
-                        Colors.White
-                    ));
-                }
-            }
+            // Горячие клавиши [F10]/[Insert] обрабатываются исключительно в DWDN_AdminMissionView
+            // во избежание двойного переключения панели за один кадр.
         }
     }
 }

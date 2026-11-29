@@ -440,13 +440,45 @@ namespace DWDN_Script.Server.Behaviors
                     agent.UpdateSpawnEquipmentAndRefreshVisuals(customizedEquipment);
 
                     // Заряжаем оружие дальнего боя (арбалеты и ручницы) штатным методом движка
+                    // и синхронизируем изменённые слоты (оружие с ReloadPhase/AmmoWeapon + колчан) в C++ ядро и на клиенты.
+                    // UpdateSpawnEquipmentAndRefreshVisuals вызывает EquipItemsFromSpawnEquipment ДО CheckLoadedAmmos
+                    // и шлёт только SynchronizeAgentSpawnEquipment (без ReloadPhase и AmmoWeapon).
                     try
                     {
-                        agent.Equipment?.CheckLoadedAmmos();
+                        if (agent.Equipment != null)
+                        {
+                            short[] prevAmount = new short[4];
+                            short[] prevAmmo = new short[4];
+                            short[] prevReloadPhase = new short[4];
+
+                            for (int i = 0; i < 4; i++)
+                            {
+                                EquipmentIndex slot = EquipmentIndex.WeaponItemBeginSlot + i;
+                                MissionWeapon w = agent.Equipment[slot];
+                                if (!w.IsEmpty)
+                                {
+                                    prevAmount[i] = w.Amount;
+                                    prevAmmo[i] = w.Ammo;
+                                    prevReloadPhase[i] = w.ReloadPhase;
+                                }
+                            }
+
+                            agent.Equipment.CheckLoadedAmmos();
+
+                            for (int i = 0; i < 4; i++)
+                            {
+                                EquipmentIndex slot = EquipmentIndex.WeaponItemBeginSlot + i;
+                                MissionWeapon w = agent.Equipment[slot];
+                                if (!w.IsEmpty && (w.Amount != prevAmount[i] || w.Ammo != prevAmmo[i] || w.ReloadPhase != prevReloadPhase[i]))
+                                {
+                                    agent.EquipWeaponWithNewEntity(slot, ref w);
+                                }
+                            }
+                        }
                     }
                     catch (Exception ex)
                     {
-                        Debug.Print($"[DWDN Server ERROR] CheckLoadedAmmos: {ex}");
+                        Debug.Print($"[DWDN Server ERROR] CheckLoadedAmmos / EquipWeaponWithNewEntity: {ex}");
                     }
 
                     agent.CheckEquipmentForCapeClothSimulationStateChange();

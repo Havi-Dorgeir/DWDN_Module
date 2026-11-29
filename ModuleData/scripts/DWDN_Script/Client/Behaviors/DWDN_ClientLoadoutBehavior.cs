@@ -254,7 +254,8 @@ namespace DWDN_Script.Client.Behaviors
             {
                 try
                 {
-                    Agent.Main.Equipment?.CheckLoadedAmmos();
+                    // Зарядка арбалетов/ручниц синхронизируется сервером через EquipWeaponWithNewEntity;
+                    // локальный CheckLoadedAmmos() здесь не нужен и мог бы повторно списать 1 снаряд.
                     Agent.Main.UpdateWeapons();
                     Agent.Main.WieldInitialWeapons();
 

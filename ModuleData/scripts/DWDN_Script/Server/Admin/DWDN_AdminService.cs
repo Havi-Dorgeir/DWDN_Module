@@ -11,6 +11,7 @@ using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.MountAndBlade.Diamond;
 using TaleWorlds.PlayerServices;
+using DWDN_Script.Common.Admin;
 using DWDN_Script.Common.Network;
 
 namespace DWDN_Script.Server.Admin
@@ -26,6 +27,11 @@ namespace DWDN_Script.Server.Admin
 
         private static string _adminPassword = null;
         private static bool _initialized = false;
+        private static bool _isEventPaused = false;
+        private static bool _isWarmupDamageEnabled = true;
+
+        public static bool IsEventPaused => _isEventPaused;
+        public static bool IsWarmupDamageEnabled => _isWarmupDamageEnabled;
 
         public static void Initialize()
         {
@@ -152,6 +158,10 @@ namespace DWDN_Script.Server.Admin
             }
 
             SyncAdminStateToPeer(peer, isAdmin);
+            if (isAdmin)
+            {
+                SyncAdminConfigToPeer(peer);
+            }
         }
 
         public static void SyncAdminStateToPeer(NetworkCommunicator peer, bool isAdmin)
@@ -166,14 +176,79 @@ namespace DWDN_Script.Server.Admin
             catch { }
         }
 
+        public static void SyncAdminConfigToPeer(NetworkCommunicator peer)
+        {
+            if (peer == null || !GameNetwork.IsServer) return;
+            try
+            {
+                GameNetwork.BeginModuleEventAsServer(peer);
+                GameNetwork.WriteMessage(new SyncAdminConfigMessage(
+                    DWDN_FieldArtilleryBehavior.MaxCannonsTeam1,
+                    DWDN_FieldArtilleryBehavior.MaxCannonsTeam2,
+                    _isEventPaused,
+                    _isWarmupDamageEnabled));
+                GameNetwork.EndModuleEventAsServer();
+            }
+            catch { }
+        }
+
+        public static void BroadcastAdminConfigToAdmins()
+        {
+            if (!GameNetwork.IsServer || GameNetwork.NetworkPeers == null) return;
+            foreach (var peer in GameNetwork.NetworkPeers)
+            {
+                if (peer != null && peer.IsConnectionActive && IsAdmin(peer))
+                {
+                    SyncAdminConfigToPeer(peer);
+                }
+            }
+        }
+
+        public static void WriteAuditLog(NetworkCommunicator executor, string action, string targetArg, string extraArg)
+        {
+            try
+            {
+                string adminName = executor?.UserName ?? "Server";
+                string adminId = executor?.VirtualPlayer?.Id.ToString() ?? "SERVER";
+                string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {adminName} ({adminId}) -> {action} | target='{targetArg}' | arg='{extraArg}'";
+                string[] auditPaths = new string[]
+                {
+                    Path.Combine(BasePath.Name, "Modules", "DaewdenM", "admin_audit.log"),
+                    Path.Combine(BasePath.Name, "Modules", "DWDN_TRY", "admin_audit.log")
+                };
+
+                foreach (var path in auditPaths)
+                {
+                    try
+                    {
+                        string dir = Path.GetDirectoryName(path);
+                        if (dir != null && Directory.Exists(dir))
+                        {
+                            File.AppendAllText(path, line + Environment.NewLine);
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         public static void ExecuteAction(NetworkCommunicator executor, string action, string targetArg, string extraArg)
         {
             if (executor == null || !IsAdmin(executor)) return;
             if (string.IsNullOrWhiteSpace(action)) return;
 
             string normAction = action.Trim().ToLowerInvariant();
+            if (normAction != DWDN_AdminProtocol.RequestConfig)
+            {
+                WriteAuditLog(executor, normAction, targetArg, extraArg);
+            }
             switch (normAction)
             {
+                case DWDN_AdminProtocol.RequestConfig:
+                    SyncAdminConfigToPeer(executor);
+                    break;
                 case "heal":
                     {
                         var targets = ResolveTargets(executor, string.IsNullOrWhiteSpace(targetArg) ? "me" : targetArg);
@@ -402,10 +477,206 @@ namespace DWDN_Script.Server.Admin
                     break;
 
                 case "alert":
+                case "broadcast":
                     if (!string.IsNullOrWhiteSpace(extraArg))
                     {
                         BroadcastAlert(extraArg);
+                        SendToPeer(executor, $"Анонс отправлен: {extraArg}");
                     }
+                    break;
+
+                case "ammo_all":
+                    {
+                        var targets = ResolveTargets(executor, "all");
+                        foreach (var t in targets) RefillAmmo(t.ControlledAgent);
+                        SendToPeer(executor, $"Боезапас пополнен для всех ({targets.Count}).");
+                    }
+                    break;
+
+                case "repair_all":
+                    {
+                        var targets = ResolveTargets(executor, "all");
+                        foreach (var t in targets) RepairShields(t.ControlledAgent);
+                        SendToPeer(executor, $"Щиты восстановлены для всех ({targets.Count}).");
+                    }
+                    break;
+
+                case "resupply":
+                    {
+                        var targets = ResolveTargets(executor, string.IsNullOrWhiteSpace(targetArg) ? "me" : targetArg);
+                        foreach (var t in targets) ResupplyTarget(t.ControlledAgent);
+                        SendToPeer(executor, $"Полное снабжение (HP + Боезапас + Щит) для {targets.Count} игроков.");
+                    }
+                    break;
+
+                case "resupply_all":
+                    {
+                        var targets = ResolveTargets(executor, "all");
+                        foreach (var t in targets) ResupplyTarget(t.ControlledAgent);
+                        SendToPeer(executor, $"Полное снабжение (HP + Боезапас + Щит) выдано ВСЕМ ({targets.Count}).");
+                    }
+                    break;
+
+                case "god_all_off":
+                    {
+                        foreach (var p in _godModePeers.ToList())
+                        {
+                            if (p?.ControlledAgent != null && p.ControlledAgent.IsActive())
+                            {
+                                p.ControlledAgent.SetMortalityState(Agent.MortalityState.Mortal);
+                                if (p.ControlledAgent.MountAgent != null)
+                                    p.ControlledAgent.MountAgent.SetMortalityState(Agent.MortalityState.Mortal);
+                            }
+                        }
+                        _godModePeers.Clear();
+                        SendToPeer(executor, "Режим Бога снят со всех игроков.");
+                    }
+                    break;
+
+                case "dismount":
+                    {
+                        var targets = ResolveTargets(executor, string.IsNullOrWhiteSpace(targetArg) ? "me" : targetArg);
+                        foreach (var t in targets) Dismount(t.ControlledAgent);
+                        SendToPeer(executor, $"Спешено целей: {targets.Count}.");
+                    }
+                    break;
+
+                case "givehorse":
+                    {
+                        var targets = ResolveTargets(executor, string.IsNullOrWhiteSpace(targetArg) ? "me" : targetArg);
+                        int count = 0;
+                        foreach (var t in targets)
+                        {
+                            if (GiveHorseToAgent(t.ControlledAgent)) count++;
+                        }
+                        SendToPeer(executor, $"Выдано коней: {count}.");
+                    }
+                    break;
+
+                case "speed":
+                    {
+                        var targets = ResolveTargets(executor, string.IsNullOrWhiteSpace(targetArg) ? "me" : targetArg);
+                        float mult = 1.0f;
+                        if (!string.IsNullOrWhiteSpace(extraArg))
+                            float.TryParse(extraArg, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out mult);
+                        mult = MBMath.ClampFloat(mult, 0.2f, 3.0f);
+                        foreach (var t in targets) SetSpeed(t.ControlledAgent, mult);
+                        SendToPeer(executor, $"Скорость ({targets.Count} игроков) установлена: x{mult:0.0}.");
+                    }
+                    break;
+
+                case "mark":
+                    MarkPosition(executor);
+                    break;
+
+                case "recall":
+                    Recall(executor, ResolveTargets(executor, string.IsNullOrWhiteSpace(targetArg) ? "me" : targetArg));
+                    break;
+
+                case "switchteam":
+                    {
+                        var targets = ResolveTargets(executor, targetArg);
+                        if (targets.Count > 0) SwitchPlayerTeam(executor, targets[0]);
+                        else SendToPeer(executor, $"Игрок '{targetArg}' не найден.");
+                    }
+                    break;
+
+                case "spectate":
+                    {
+                        var targets = ResolveTargets(executor, targetArg);
+                        if (targets.Count > 0) MovePlayerToSpectator(executor, targets[0]);
+                        else SendToPeer(executor, $"Игрок '{targetArg}' не найден.");
+                    }
+                    break;
+
+                case "mute":
+                    {
+                        var targets = ResolveTargets(executor, targetArg);
+                        if (targets.Count > 0) SetMute(targets[0], true);
+                        else SendToPeer(executor, $"Игрок '{targetArg}' не найден.");
+                    }
+                    break;
+
+                case "unmute":
+                    {
+                        var targets = ResolveTargets(executor, targetArg);
+                        if (targets.Count > 0) SetMute(targets[0], false);
+                        else SendToPeer(executor, $"Игрок '{targetArg}' не найден.");
+                    }
+                    break;
+
+                case "event_pause":
+                    {
+                        bool nextPause = !_isEventPaused;
+                        if (!string.IsNullOrWhiteSpace(extraArg) && bool.TryParse(extraArg, out bool parsedPause))
+                            nextPause = parsedPause;
+                        SetEventPause(executor, nextPause);
+                    }
+                    break;
+
+                case "warmup_damage":
+                    {
+                        bool nextDmg = !_isWarmupDamageEnabled;
+                        if (!string.IsNullOrWhiteSpace(extraArg) && bool.TryParse(extraArg, out bool parsedDmg))
+                            nextDmg = parsedDmg;
+                        SetWarmupDamage(executor, nextDmg);
+                    }
+                    break;
+
+                case "artylimit":
+                    {
+                        if (int.TryParse(extraArg, out int newLim))
+                        {
+                            int clamped = Math.Max(DWDN_AdminProtocol.MinArtilleryLimit, Math.Min(DWDN_AdminProtocol.MaxArtilleryLimit, newLim));
+                            DWDN_FieldArtilleryBehavior.MaxCannonsPerTeam = clamped;
+                            SendToPeer(executor, $"Лимит артиллерии обеих команд: {clamped} шт.");
+                            BroadcastAdminConfigToAdmins();
+                        }
+                        else
+                        {
+                            SendToPeer(executor, $"Лимит артиллерии: Атака={DWDN_FieldArtilleryBehavior.MaxCannonsTeam1}, Защита={DWDN_FieldArtilleryBehavior.MaxCannonsTeam2}.");
+                        }
+                    }
+                    break;
+
+                case "artylimit_team1":
+                    {
+                        if (int.TryParse(extraArg, out int newLim))
+                        {
+                            int clamped = Math.Max(DWDN_AdminProtocol.MinArtilleryLimit, Math.Min(DWDN_AdminProtocol.MaxArtilleryLimit, newLim));
+                            DWDN_FieldArtilleryBehavior.MaxCannonsTeam1 = clamped;
+                            SendToPeer(executor, $"Лимит артиллерии Атаки (Team 1): {clamped} шт.");
+                            BroadcastAdminConfigToAdmins();
+                        }
+                    }
+                    break;
+
+                case "artylimit_team2":
+                    {
+                        if (int.TryParse(extraArg, out int newLim))
+                        {
+                            int clamped = Math.Max(DWDN_AdminProtocol.MinArtilleryLimit, Math.Min(DWDN_AdminProtocol.MaxArtilleryLimit, newLim));
+                            DWDN_FieldArtilleryBehavior.MaxCannonsTeam2 = clamped;
+                            SendToPeer(executor, $"Лимит артиллерии Защиты (Team 2): {clamped} шт.");
+                            BroadcastAdminConfigToAdmins();
+                        }
+                    }
+                    break;
+
+                case "clearcannons":
+                    DWDN_FieldArtilleryBehavior.CleanupAllCannons();
+                    SendToPeer(executor, "Вся артиллерия на поле боя удалена.");
+                    break;
+
+                case "spawncannon":
+                    {
+                        string cannonType = string.IsNullOrWhiteSpace(extraArg) ? "mangonel" : extraArg.Trim();
+                        HandleCommand(executor, "!spawncannon " + cannonType);
+                    }
+                    break;
+
+                case "cannons":
+                    HandleCommand(executor, "!cannons");
                     break;
 
                 default:
@@ -423,8 +694,129 @@ namespace DWDN_Script.Server.Admin
                 GameNetwork.BeginModuleEventAsServer(peer);
                 GameNetwork.WriteMessage(new ServerMessage(AdminPrefix + message));
                 GameNetwork.EndModuleEventAsServer();
+
+                if (IsAdmin(peer))
+                {
+                    string safeMsg = message ?? "";
+                    if (safeMsg.Length > 400) safeMsg = safeMsg.Substring(0, 400) + "...";
+                    GameNetwork.BeginModuleEventAsServer(peer);
+                    GameNetwork.WriteMessage(new SyncAdminResultMessage(true, safeMsg));
+                    GameNetwork.EndModuleEventAsServer();
+                }
             }
             catch { }
+        }
+
+        public static void ResetMissionState()
+        {
+            _isEventPaused = false;
+            _frozenPeers.Clear();
+            _markedPositions.Clear();
+        }
+
+        public static void SetEventPause(NetworkCommunicator executor, bool paused)
+        {
+            _isEventPaused = paused;
+            if (Mission.Current?.Agents != null)
+            {
+                foreach (var a in Mission.Current.Agents)
+                {
+                    if (a == null || !a.IsActive() || !a.IsHuman) continue;
+                    var peer = a.MissionPeer?.GetNetworkPeer();
+                    if (paused)
+                    {
+                        a.SetMaximumSpeedLimit(0.0001f, false);
+                        a.IsItemUseDisabled = true;
+                        if (a.MountAgent != null) a.MountAgent.SetMaximumSpeedLimit(0.0001f, false);
+                    }
+                    else if (peer == null || !_frozenPeers.Contains(peer))
+                    {
+                        a.SetMaximumSpeedLimit(-1f, false);
+                        a.IsItemUseDisabled = false;
+                        if (a.MountAgent != null) a.MountAgent.SetMaximumSpeedLimit(-1f, false);
+                    }
+                }
+            }
+            SendToAll(paused ? "ИВЕНТ-ПАУЗА ВКЛЮЧЕНА: все бойцы заморожены для построения." : "ИВЕНТ-ПАУЗА СНЯТА: бой продолжается!");
+            if (executor != null) SendToPeer(executor, $"Ивент-пауза: {(paused ? "ВКЛ" : "ВЫКЛ")}.");
+            BroadcastAdminConfigToAdmins();
+        }
+
+        public static void SetWarmupDamage(NetworkCommunicator executor, bool enabled)
+        {
+            _isWarmupDamageEnabled = enabled;
+            SendToAll(enabled ? "Урон на разминке ВКЛЮЧЕН администратором." : "Урон на разминке ОТКЛЮЧЕН администратором.");
+            if (executor != null) SendToPeer(executor, $"Урон на разминке: {(enabled ? "ВКЛ" : "ВЫКЛ")}.");
+            BroadcastAdminConfigToAdmins();
+        }
+
+        public static void SwitchPlayerTeam(NetworkCommunicator executor, NetworkCommunicator target)
+        {
+            if (target == null || Mission.Current == null) return;
+            var mp = target.GetComponent<MissionPeer>();
+            if (mp == null) return;
+
+            Team newTeam = (mp.Team == Mission.Current.AttackerTeam) ? Mission.Current.DefenderTeam : Mission.Current.AttackerTeam;
+            if (newTeam == null) return;
+
+            mp.Team = newTeam;
+            if (target.ControlledAgent != null && target.ControlledAgent.IsActive())
+            {
+                target.ControlledAgent.FadeOut(true, true);
+            }
+            string sideName = newTeam == Mission.Current.AttackerTeam ? "Атакующие" : "Защитники";
+            SendToPeer(executor, $"Игрок {target.UserName} переведен в команду: {sideName}.");
+        }
+
+        public static void MovePlayerToSpectator(NetworkCommunicator executor, NetworkCommunicator target)
+        {
+            if (target == null || Mission.Current?.SpectatorTeam == null) return;
+            var mp = target.GetComponent<MissionPeer>();
+            if (mp == null) return;
+
+            mp.Team = Mission.Current.SpectatorTeam;
+            if (target.ControlledAgent != null && target.ControlledAgent.IsActive())
+            {
+                target.ControlledAgent.FadeOut(true, true);
+            }
+            SendToPeer(executor, $"Игрок {target.UserName} переведен в зрители.");
+        }
+
+        public static bool GiveHorseToAgent(Agent agent)
+        {
+            if (agent == null || !agent.IsActive() || Mission.Current == null) return false;
+            if (agent.HasMount) return false;
+            try
+            {
+                ItemObject horseItem =
+                    TaleWorlds.ObjectSystem.MBObjectManager.Instance.GetObject<ItemObject>("mp_vlandian_courser") ??
+                    TaleWorlds.ObjectSystem.MBObjectManager.Instance.GetObject<ItemObject>("vlandia_horse") ??
+                    TaleWorlds.ObjectSystem.MBObjectManager.Instance.GetObjectTypeList<ItemObject>()
+                        .FirstOrDefault(i => i != null && i.ItemType == ItemObject.ItemTypeEnum.Horse);
+
+                if (horseItem == null) return false;
+
+                Vec2 look = agent.LookDirection.AsVec2.Normalized();
+                if (look.LengthSquared < 0.01f) look = new Vec2(0f, 1f);
+                Vec3 pos = agent.Position;
+                Agent horse = Mission.Current.SpawnMonster(
+                    new ItemRosterElement(horseItem, 1),
+                    ItemRosterElement.Invalid,
+                    pos,
+                    look,
+                    -1);
+
+                if (horse != null)
+                {
+                    agent.Mount(horse);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.Print($"[DWDN Admin] GiveHorse error: {ex.Message}");
+            }
+            return false;
         }
 
         public static void SendToAll(string message)
@@ -578,18 +970,28 @@ namespace DWDN_Script.Server.Admin
             {
                 agent.MountAgent.Health = agent.MountAgent.HealthLimit;
             }
+        }
 
-            for (int i = 0; i < 4; i++)
+        public static void ResupplyTarget(Agent agent)
+        {
+            if (agent == null || !agent.IsActive()) return;
+            HealTarget(agent);
+            RefillAmmo(agent);
+            RepairShields(agent);
+        }
+
+        private static bool IsAmmoOrThrownItem(ItemObject item)
+        {
+            if (item == null) return false;
+            switch (item.ItemType)
             {
-                MissionWeapon mw = agent.Equipment[i];
-                if (mw.IsAnyAmmo())
-                {
-                    agent.SetWeaponAmountInSlot((EquipmentIndex)i, mw.ModifiedMaxAmount, true);
-                }
-                else if (mw.IsShield())
-                {
-                    agent.ChangeWeaponHitPoints((EquipmentIndex)i, mw.ModifiedMaxHitPoints);
-                }
+                case ItemObject.ItemTypeEnum.Arrows:
+                case ItemObject.ItemTypeEnum.Bolts:
+                case ItemObject.ItemTypeEnum.Bullets:
+                case ItemObject.ItemTypeEnum.Thrown:
+                    return true;
+                default:
+                    return item.PrimaryWeapon != null && (item.PrimaryWeapon.IsAmmo || item.PrimaryWeapon.IsConsumable);
             }
         }
 
@@ -598,10 +1000,33 @@ namespace DWDN_Script.Server.Admin
             if (agent == null || !agent.IsActive()) return;
             for (int i = 0; i < 4; i++)
             {
-                MissionWeapon mw = agent.Equipment[i];
-                if (mw.IsAnyAmmo())
+                EquipmentIndex slot = (EquipmentIndex)i;
+                MissionWeapon mw = agent.Equipment[slot];
+                if (!mw.IsEmpty)
                 {
-                    agent.SetWeaponAmountInSlot((EquipmentIndex)i, mw.ModifiedMaxAmount, true);
+                    if (mw.IsAnyAmmo() || mw.IsAnyConsumable() || IsAmmoOrThrownItem(mw.Item))
+                    {
+                        short maxAmt = mw.ModifiedMaxAmount;
+                        if (maxAmt > 0)
+                        {
+                            agent.SetWeaponAmountInSlot(slot, maxAmt, true);
+                        }
+                    }
+                }
+                else if (agent.SpawnEquipment != null)
+                {
+                    // Если метательное оружие (гранаты, дротики) или колчан полностью израсходованы,
+                    // слот становится пустым — восстанавливаем предмет из SpawnEquipment.
+                    EquipmentElement spawnElem = agent.SpawnEquipment[slot];
+                    if (!spawnElem.IsEmpty && IsAmmoOrThrownItem(spawnElem.Item))
+                    {
+                        try
+                        {
+                            MissionWeapon restored = new MissionWeapon(spawnElem.Item, spawnElem.ItemModifier, agent.Origin?.Banner);
+                            agent.EquipWeaponWithNewEntity(slot, ref restored);
+                        }
+                        catch { }
+                    }
                 }
             }
         }
@@ -611,10 +1036,25 @@ namespace DWDN_Script.Server.Admin
             if (agent == null || !agent.IsActive()) return;
             for (int i = 0; i < 4; i++)
             {
-                MissionWeapon mw = agent.Equipment[i];
-                if (mw.IsShield())
+                EquipmentIndex slot = (EquipmentIndex)i;
+                MissionWeapon mw = agent.Equipment[slot];
+                if (!mw.IsEmpty && mw.IsShield())
                 {
-                    agent.ChangeWeaponHitPoints((EquipmentIndex)i, mw.ModifiedMaxHitPoints);
+                    agent.ChangeWeaponHitPoints(slot, mw.ModifiedMaxHitPoints);
+                }
+                else if (mw.IsEmpty && agent.SpawnEquipment != null)
+                {
+                    // Если щит полностью разбит, восстанавливаем его из SpawnEquipment
+                    EquipmentElement spawnElem = agent.SpawnEquipment[slot];
+                    if (!spawnElem.IsEmpty && spawnElem.Item?.ItemType == ItemObject.ItemTypeEnum.Shield)
+                    {
+                        try
+                        {
+                            MissionWeapon restoredShield = new MissionWeapon(spawnElem.Item, spawnElem.ItemModifier, agent.Origin?.Banner);
+                            agent.EquipWeaponWithNewEntity(slot, ref restoredShield);
+                        }
+                        catch { }
+                    }
                 }
             }
         }
@@ -908,6 +1348,18 @@ namespace DWDN_Script.Server.Admin
                         SendToPeer(peer, "Кастомный DWDN Admin Tools активирован (нативный пароль принят). Нажмите [F10] или [Insert] для открытия.");
                         Debug.Print($"[DWDN Admin] Peer {peer.UserName} auto-promoted to custom admin via native peer.IsAdmin.");
                     }
+                }
+            }
+
+            // Поддержание ивент-паузы (глобальная заморозка всех живых агентов)
+            if (_isEventPaused && Mission.Current?.Agents != null)
+            {
+                foreach (var a in Mission.Current.Agents)
+                {
+                    if (a == null || !a.IsActive() || !a.IsHuman) continue;
+                    a.SetMaximumSpeedLimit(0.0001f, false);
+                    a.IsItemUseDisabled = true;
+                    if (a.MountAgent != null) a.MountAgent.SetMaximumSpeedLimit(0.0001f, false);
                 }
             }
 
@@ -1435,9 +1887,9 @@ namespace DWDN_Script.Server.Admin
                         Vec3 spawnPos = executor.ControlledAgent.Position + new Vec3(forward.x * 4.0f, forward.y * 4.0f, 0f);
 
                         BattleSideEnum side = executor.ControlledAgent.Team?.Side ?? BattleSideEnum.Attacker;
-                        string playerId = executor.VirtualPlayer?.Id.ToString() ?? "admin";
-
-                        var spawned = DWDN_FieldArtilleryBehavior.SpawnEngine(Mission.Current, spec, side, spawnPos, forward, playerId);
+                        // Админский спавн не привязываем к OwnerPlayerId, чтобы админские орудия
+                        // не деспавнили друг друга и не занимали личный слот игрока.
+                        var spawned = DWDN_FieldArtilleryBehavior.SpawnEngine(Mission.Current, spec, side, spawnPos, forward, "");
                         if (spawned != null)
                         {
                             SendToPeer(executor, $"[АДМИН] Орудие {spec.Name} успешно заспавнено перед вами (ID: {spawned.Id})!");

@@ -177,6 +177,7 @@
     <Compile Include="Common\Duchies\DWDN_ClassDefinition.cs" />
     <Compile Include="Common\Duchies\DWDN_LoadoutSelection.cs" />
     <Compile Include="Common\Duchies\DWDN_DuchyManager.cs" />
+    <Compile Include="Common\Admin\DWDN_AdminProtocol.cs" />
     <Compile Include="Common\Network\DWDN_NetworkMessages.cs" />
     <Compile Include="Common\Network\DWDN_NetworkHelper.cs" />
     <Compile Include="Server\Behaviors\DWDN_ServerLoadoutBehavior.cs" />
@@ -203,6 +204,7 @@
     <Compile Include="Client\UI\DWDN_ArtilleryHitchView.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminPanelVM.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminMissionView.cs" />
+    <Compile Include="Client\UI\Admin\DWDN_AdminPanelOptionProvider.cs" />
   </ItemGroup>
 
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
