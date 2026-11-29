@@ -35,7 +35,15 @@ namespace DWDN_Script
     /// </summary>
     public class DWDN_FieldArtilleryBehavior : MissionLogic
     {
-        public static int MaxCannonsPerTeam { get; set; } = 3;
+        public static int MaxCannonsTeam1 { get; set; } = 3;
+        public static int MaxCannonsTeam2 { get; set; } = 3;
+        public static int MaxCannonsPerTeam
+        {
+            get => MaxCannonsTeam1;
+            set { MaxCannonsTeam1 = value; MaxCannonsTeam2 = value; }
+        }
+        public static int GetMaxCannonsForSide(BattleSideEnum side) => side == BattleSideEnum.Defender ? MaxCannonsTeam2 : MaxCannonsTeam1;
+        public static int MaxCannonsPerPlayer { get; set; } = 1;
         public static float InteractRadius { get; private set; } = 3.5f;
         public static float DestroyCooldownSeconds { get; private set; } = 25.0f;
 
@@ -419,24 +427,19 @@ namespace DWDN_Script
             reason = "";
             lock (_lockObject)
             {
+                int limitForSide = GetMaxCannonsForSide(side);
                 int count = _activeEngines.Count(e => e.TeamSide == side && !e.IsDestroyed);
-                if (count >= MaxCannonsPerTeam)
+                if (count >= limitForSide)
                 {
-                    reason = $"Лимит артиллерии команды исчерпан ({count}/{MaxCannonsPerTeam}).";
+                    reason = $"Лимит артиллерии команды исчерпан ({count}/{limitForSide}). Вы вступили в расчёт.";
                     return false;
                 }
 
                 if (!string.IsNullOrEmpty(playerId))
                 {
-                    if (_activeEngines.Any(e => e.OwnerPlayerId == playerId && !e.IsDestroyed))
-                    {
-                        reason = "У вас уже есть активное орудие на поле боя.";
-                        return false;
-                    }
-
                     if (_playerLastEngineDestroyed.TryGetValue(playerId, out float destroyedAt))
                     {
-                        float passed = Mission.Current?.CurrentTime ?? 0f - destroyedAt;
+                        float passed = (Mission.Current?.CurrentTime ?? 0f) - destroyedAt;
                         if (passed < DestroyCooldownSeconds)
                         {
                             int left = (int)Math.Ceiling(DestroyCooldownSeconds - passed);
@@ -1404,64 +1407,14 @@ namespace DWDN_Script
 
             if (!CanSpawnCannonForTeam(side, playerId, out string reason))
             {
-                // Если причина отказа - орудие от прошлой жизни игрока, утилизируем его и разрешаем спавн
-                bool canProceed = false;
-                lock (_lockObject)
+                // Живые орудия на поле боя НЕ деспавним ни при смене команды, ни при респавне:
+                // если лимит команды исчерпан или активен кулдаун — игрок просто выходит в бой как номер расчёта.
+                var netPeer = agent.MissionPeer?.GetNetworkPeer();
+                if (netPeer != null && !string.IsNullOrEmpty(reason))
                 {
-                    var existingEngine = _activeEngines.FirstOrDefault(e => e.OwnerPlayerId == playerId && !e.IsDestroyed);
-                    if (existingEngine != null)
-                    {
-                        // ЗАЩИТА: Если орудие создано менее 5 секунд назад, НЕ уничтожать его!
-                        float age = (Mission.Current?.CurrentTime ?? 0f) - existingEngine.SpawnTime;
-                        if (age < 5.0f)
-                        {
-                            return; // Орудие уже существует и только что создано
-                        }
-
-                        if (existingEngine.SiegeWeapon == null || existingEngine.SiegeWeapon.PilotAgent == null)
-                        {
-                            existingEngine.IsDestroyed = true;
-                            existingEngine.DestroyedTime = Mission.Current?.CurrentTime ?? 0f;
-                            try
-                            {
-                                if (existingEngine.Destructable != null)
-                                {
-                                    existingEngine.Destructable.HitPoint = 0f;
-                                }
-                                if (existingEngine.HorseAgent != null && existingEngine.HorseAgent.IsActive())
-                                {
-                                    existingEngine.HorseAgent.FadeOut(false, true);
-                                }
-                                existingEngine.HorseAgent = null;
-                                if (existingEngine.RootEntity != null)
-                                {
-                                    existingEngine.RootEntity.FadeOut(0.5f, false);
-                                }
-                                if (existingEngine.CartEntity != null)
-                                {
-                                    existingEngine.CartEntity.FadeOut(0.5f, false);
-                                }
-                            }
-                            catch { }
-                        }
-                        else
-                        {
-                            existingEngine.OwnerPlayerId = "";
-                        }
-
-                        _playerLastEngineDestroyed.Remove(playerId);
-                        canProceed = true;
-                    }
+                    DWDN_Script.Server.Admin.DWDN_AdminService.SendToPeer(netPeer, reason);
                 }
-
-                if (!canProceed || !CanSpawnCannonForTeam(side, playerId, out reason))
-                {
-                    if (agent.IsPlayerControlled && !string.IsNullOrEmpty(reason))
-                    {
-                        InformationManager.DisplayMessage(new InformationMessage($"[DWDN Артиллерия] {reason}", Colors.Red));
-                    }
-                    return;
-                }
+                return;
             }
 
             Vec2 forward = agent.LookDirection.AsVec2.Normalized();

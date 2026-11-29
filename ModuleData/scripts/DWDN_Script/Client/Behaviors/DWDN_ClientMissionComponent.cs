@@ -6,6 +6,7 @@ using TaleWorlds.MountAndBlade.View.MissionViews;
 using TaleWorlds.MountAndBlade.View.Screens;
 using TaleWorlds.ScreenSystem;
 using DWDN_Script.Client.UI;
+using DWDN_Script.Client.UI.Admin;
 
 namespace DWDN_Script.Client.Behaviors
 {
@@ -79,6 +80,19 @@ namespace DWDN_Script.Client.Behaviors
                     catch (System.Exception ex)
                     {
                         Debug.Print($"[DWDN ERROR] Ошибка при установке DWDN_ArtilleryHitchView: {ex}");
+                    }
+                }
+
+                if (Mission.GetMissionBehavior<DWDN_AdminMissionView>() == null)
+                {
+                    try
+                    {
+                        screen.AddMissionView(new DWDN_AdminMissionView());
+                        Debug.Print("[DWDN] DWDN_AdminMissionView успешно установлен через AddMissionView.");
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Debug.Print($"[DWDN ERROR] Ошибка при установке DWDN_AdminMissionView: {ex}");
                     }
                 }
 
