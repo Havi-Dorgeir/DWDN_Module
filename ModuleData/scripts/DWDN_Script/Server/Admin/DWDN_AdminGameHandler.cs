@@ -54,7 +54,8 @@ namespace DWDN_Script.Server.Admin
                 GameNetwork.NetworkMessageHandlerRegisterer registerer = new GameNetwork.NetworkMessageHandlerRegisterer(mode);
                 registerer.Register<PlayerMessageAll>(HandleClientEventPlayerMessageAll);
                 registerer.Register<PlayerMessageTeam>(HandleClientEventPlayerMessageTeam);
-                registerer.Register<RequestAdminActionMessage>(HandleClientEventRequestAdminAction);
+                // RequestAdminActionMessage обрабатывается в DWDN_AdminBehavior (MissionNetwork),
+                // чтобы не терять регистрацию на сервере после смены карты.
             }
         }
 

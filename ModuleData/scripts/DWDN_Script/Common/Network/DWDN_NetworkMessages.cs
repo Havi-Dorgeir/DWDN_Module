@@ -379,4 +379,84 @@ namespace DWDN_Script.Common.Network
         protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
         protected override string OnGetLogFormat() => $"SyncAdminStateMessage: IsAdmin={IsAdmin}";
     }
+
+    /// <summary>
+    /// Сетевой пакет: обратная связь о результате административного действия от сервера клиенту.
+    /// Используется для вывода статуса прямо в GUI-панели DWDN Admin Tools.
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromServer)]
+    public sealed class SyncAdminResultMessage : GameNetworkMessage
+    {
+        public bool Success { get; set; }
+        public string Message { get; set; } = "";
+
+        public SyncAdminResultMessage() { }
+
+        public SyncAdminResultMessage(bool success, string message)
+        {
+            Success = success;
+            Message = message ?? "";
+        }
+
+        protected override void OnWrite()
+        {
+            WriteBoolToPacket(Success);
+            WriteStringToPacket(Message ?? "");
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            Success = ReadBoolFromPacket(ref bufferReadValid);
+            Message = ReadStringFromPacket(ref bufferReadValid);
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"SyncAdminResultMessage: Success={Success}, Message={Message}";
+    }
+
+    /// <summary>
+    /// Сетевой пакет: синхронизация актуальных серверных флагов DWDN (лимит артиллерии, ивент-пауза, урон на разминке).
+    /// Используется и в нативной Esc → Admin Panel, и в расширенной панели DWDN.
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromServer)]
+    public sealed class SyncAdminConfigMessage : GameNetworkMessage
+    {
+        public int ArtilleryLimitTeam1 { get; set; } = 3;
+        public int ArtilleryLimitTeam2 { get; set; } = 3;
+        public bool EventPause { get; set; }
+        public bool WarmupDamageEnabled { get; set; } = true;
+
+        public SyncAdminConfigMessage() { }
+
+        public SyncAdminConfigMessage(int artilleryLimitTeam1, int artilleryLimitTeam2, bool eventPause, bool warmupDamageEnabled)
+        {
+            ArtilleryLimitTeam1 = artilleryLimitTeam1;
+            ArtilleryLimitTeam2 = artilleryLimitTeam2;
+            EventPause = eventPause;
+            WarmupDamageEnabled = warmupDamageEnabled;
+        }
+
+        protected override void OnWrite()
+        {
+            WriteIntToPacket(ArtilleryLimitTeam1, CompressionBasic.DebugIntNonCompressionInfo);
+            WriteIntToPacket(ArtilleryLimitTeam2, CompressionBasic.DebugIntNonCompressionInfo);
+            WriteBoolToPacket(EventPause);
+            WriteBoolToPacket(WarmupDamageEnabled);
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            ArtilleryLimitTeam1 = ReadIntFromPacket(CompressionBasic.DebugIntNonCompressionInfo, ref bufferReadValid);
+            ArtilleryLimitTeam2 = ReadIntFromPacket(CompressionBasic.DebugIntNonCompressionInfo, ref bufferReadValid);
+            EventPause = ReadBoolFromPacket(ref bufferReadValid);
+            WarmupDamageEnabled = ReadBoolFromPacket(ref bufferReadValid);
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"SyncAdminConfigMessage: ArtyT1={ArtilleryLimitTeam1}, ArtyT2={ArtilleryLimitTeam2}, EventPause={EventPause}, WarmupDamage={WarmupDamageEnabled}";
+    }
 }
