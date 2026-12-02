@@ -190,7 +190,13 @@
   <!-- Клиентские исходники (UI, виджеты, клиентское поведение) -->
   <ItemGroup Condition=" '$(Configuration)' != 'Server' ">
     <Compile Include="DWDN_InputBehavior.cs" />
+    <Compile Include="Client\Audio\DWDN_FluidSynthNative.cs" />
+    <Compile Include="Client\Audio\DWDN_FluidSynthEngine.cs" />
+    <Compile Include="Client\Audio\DWDN_MidiParser.cs" />
+    <Compile Include="Client\Audio\DWDN_MinstrelPlaylist.cs" />
+    <Compile Include="Client\Audio\DWDN_MinstrelAudioMixer.cs" />
     <Compile Include="Client\Behaviors\DWDN_ClientMissionComponent.cs" />
+    <Compile Include="Client\Behaviors\DWDN_MinstrelAudioBehavior.cs" />
     <Compile Include="Client\UI\DWDN_PreviewInputs.cs" />
     <Compile Include="Client\UI\DWDN_PreviewBuilder.cs" />
     <Compile Include="Client\UI\DWDN_CharacterPreview.cs" />

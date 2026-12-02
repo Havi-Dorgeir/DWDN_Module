@@ -41,6 +41,9 @@ DWDN_config.txt
 *.7z
 release_dist/
 
+# External full 148MB GM SoundFont (exceeds GitHub 100MB blob limit; bundled trimmed DWDN_Minstrel.sf2 is tracked)
+FluidR3_GM.sf2
+
 # Windows & OS Artifacts
 Thumbs.db
 Desktop.ini

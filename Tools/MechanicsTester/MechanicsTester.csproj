@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS8618;CS8625;CS8604;CS8603;CS8600;CS8602</NoWarn>
     <LangVersion>latest</LangVersion>
     <ApplicationTitle>DWDN Mechanics &amp; Logic Test Harness</ApplicationTitle>
     <Version>1.0.0</Version>
@@ -16,6 +17,11 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\DwdnTools.Common\DwdnToolsPaths.cs" Link="Common\DwdnToolsPaths.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Audio\DWDN_FluidSynthNative.cs" Link="Audio\DWDN_FluidSynthNative.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Audio\DWDN_FluidSynthEngine.cs" Link="Audio\DWDN_FluidSynthEngine.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Audio\DWDN_MidiParser.cs" Link="Audio\DWDN_MidiParser.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Audio\DWDN_MinstrelPlaylist.cs" Link="Audio\DWDN_MinstrelPlaylist.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Audio\DWDN_MinstrelAudioMixer.cs" Link="Audio\DWDN_MinstrelAudioMixer.cs" />
     <PackageReference Include="System.Reflection.MetadataLoadContext" Version="8.0.0" />
   </ItemGroup>
 </Project>

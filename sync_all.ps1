@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     DWDN synchronization: working module copy -> Dedicated Server (DaewdenM + DWDN_TRY),
     the dedicated server bin folder and the optional banAImod mirror.
@@ -144,6 +144,8 @@ $banAiDir      = $BanAiDir
 
 $masterClientDll = "$masterDir\bin\Win64_Shipping_Client\DWDN_Script.dll"
 $masterClientPdb = "$masterDir\bin\Win64_Shipping_Client\DWDN_Script.pdb"
+$masterFluidDll  = "$masterDir\bin\Win64_Shipping_Client\libfluidsynth-3.dll"
+$masterSndDll    = "$masterDir\bin\Win64_Shipping_Client\sndfile.dll"
 $masterServerDll = "$masterDir\bin\Win64_Shipping_Server\DWDN_Script.Server.dll"
 $masterServerPdb = "$masterDir\bin\Win64_Shipping_Server\DWDN_Script.Server.pdb"
 
@@ -201,6 +203,20 @@ if (Test-Path $masterClientPdb) {
     Copy-Item $masterClientPdb "$serverBinDir\DWDN_Script.pdb" -Force 
 }
 
+# Native FluidSynth client audio DLLs (x64)
+foreach ($nativeDll in @($masterFluidDll, $masterSndDll)) {
+    if (Test-Path $nativeDll) {
+        $dllName = Split-Path $nativeDll -Leaf
+        Copy-Item $nativeDll "$serverDir\bin\Win64_Shipping_Client\$dllName" -Force
+        Copy-Item $nativeDll "$serverDir2\bin\Win64_Shipping_Client\$dllName" -Force
+        if ($useBanAiDir) { Copy-Item $nativeDll "$banAiDir\bin\Win64_Shipping_Client\$dllName" -Force }
+        $gameClientBin = Join-Path $BannerlordDir "bin\Win64_Shipping_Client"
+        if (Test-Path $gameClientBin) {
+            Copy-Item $nativeDll (Join-Path $gameClientBin $dllName) -Force
+        }
+    }
+}
+
 Copy-Item $masterServerDll "$serverDir\bin\Win64_Shipping_Client\DWDN_Script.Server.dll" -Force
 Copy-Item $masterServerDll "$serverDir\bin\Win64_Shipping_Server\DWDN_Script.Server.dll" -Force
 Copy-Item $masterServerDll "$serverDir2\bin\Win64_Shipping_Client\DWDN_Script.Server.dll" -Force
@@ -235,7 +251,9 @@ $xmlFiles = @(
     "crafting_pieces.xml",
     "crafting_templates.xml",
     "weapon_descriptions.xml",
-    "artillery_config.xml"
+    "artillery_config.xml",
+    "dwdn_loadouts.xml",
+    "minstrel_playlist.xml"
 )
 foreach ($xml in $xmlFiles) {
     $srcXml = "$masterDir\ModuleData\$xml"
@@ -243,6 +261,19 @@ foreach ($xml in $xmlFiles) {
         Copy-Item $srcXml "$serverDir\ModuleData\$xml" -Force
         Copy-Item $srcXml "$serverDir2\ModuleData\$xml" -Force
         if ($useBanAiDir) { Copy-Item $srcXml "$banAiDir\ModuleData\$xml" -Force }
+    }
+}
+
+# 6b. Mirror client Audio resources (MIDI playlist + bundled DWDN_Minstrel.sf2; note optional 148MB FluidR3_GM.sf2 is excluded from git)
+if (Test-Path "$masterDir\ModuleData\Audio") {
+    Write-Host "Mirroring ModuleData\Audio (MIDI + SoundFont)..." -ForegroundColor Gray
+    foreach ($audioTargetRoot in @($serverDir, $serverDir2)) {
+        New-Item -ItemType Directory -Force -Path "$audioTargetRoot\ModuleData\Audio" | Out-Null
+        Copy-Item "$masterDir\ModuleData\Audio\*" "$audioTargetRoot\ModuleData\Audio\" -Recurse -Force
+    }
+    if ($useBanAiDir) {
+        New-Item -ItemType Directory -Force -Path "$banAiDir\ModuleData\Audio" | Out-Null
+        Copy-Item "$masterDir\ModuleData\Audio\*" "$banAiDir\ModuleData\Audio\" -Recurse -Force
     }
 }
 

@@ -76,6 +76,20 @@ jobs:
             rm -rf "$STAGE/ModuleData/scripts"
           fi
 
+          # Verify client audio engine binaries, playlist manifest, MIDI tracks, and bundled SoundFont
+          # Note: full FluidR3_GM.sf2 (~148 MB) exceeds GitHub's 100 MB blob limit and is gitignored;
+          # the lossless subset DWDN_Minstrel.sf2 (~25 MB) is packaged directly in the release zip.
+          for required in \
+            "$STAGE/bin/Win64_Shipping_Client/libfluidsynth-3.dll" \
+            "$STAGE/bin/Win64_Shipping_Client/sndfile.dll" \
+            "$STAGE/ModuleData/minstrel_playlist.xml" \
+            "$STAGE/ModuleData/Audio/SoundFonts/DWDN_Minstrel.sf2"; do
+            if [ ! -f "$required" ]; then
+              echo "::error::Missing required client audio asset in release stage: $required"
+              exit 1
+            fi
+          done
+
           (cd release_dist && zip -r "../${{ steps.meta.outputs.archive }}" DWDN_TRY)
           ls -lh "${{ steps.meta.outputs.archive }}"
 
