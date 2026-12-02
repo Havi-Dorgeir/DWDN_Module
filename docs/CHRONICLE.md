@@ -2958,3 +2958,19 @@ if (this._isInWeaponCameraMode)
   3. `DWDN_MinstrelAudioMixer` — 3D-затухание (`2..28 м`), стерео-панорама (CC#10 по правому вектору камеры) и клиентский лимит до 4 ближайших одновременно звучащих источников на отдельных MIDI-каналах `0..3`.
   4. Стартовый плейлист из 8 треков (`ModuleData/minstrel_playlist.xml` + `ModuleData/Audio/midi/*.mid`).
 - **Деплой и тесты:** обновлены `sync_all.ps1`, `.github/workflows/release.yml`, добавлена сюита `MinstrelAudioTestSuite` и опция `--play-minstrel` в `Tools/MechanicsTester`, а также `--cli` в `Tools/ModValidator`.
+
+---
+
+### Сессия 2026-12-02 — Менестрель Этап 3: сетевой протокол, `DWDN_MinstrelBehavior`, анимация, клавиатура и меню MIDI (`LegendaHack/minstrel-stage3`)
+
+- **Сетевой протокол и защита сервера (`Common/Minstrel/DWDN_MinstrelLogic.cs`, `Common/Network/DWDN_NetworkMessages.cs`):**
+  1. Добавлены симметричные `GameNetworkMessage`: `RequestMinstrelTrackMessage`, `SyncMinstrelTrackMessage`, `RequestMinstrelNoteBatchMessage`, `SyncMinstrelNoteBatchMessage` (до 16 нот в пакете: `Note`, `Velocity`, `DeltaMs`, `Program`; файлы `.mid` и `.sf2` по сети не передаются).
+  2. На сервере и локальном хосте работает `DWDN_MinstrelRateLimiter` (~24 ноты/сек NoteOn + приоритет NoteOff, отсечение спама), клиентский `DWDN_MinstrelNoteBatcher` (окно 75 мс или порог 12–16 нот) и фильтрация рассылки в радиусе ~35 м (`42 м` гистерезис выхода).
+- **Поведение и прямая анимация (`Common/Behaviors/DWDN_MinstrelBehavior.cs`, `SubModule.cs`):**
+  1. Боевые статы (`AgentDrivenProperties`) не изменяются, конфликта с `DWDN_BannerAuraBehavior` нет.
+  2. Игра разрешена только живому гуманоиду с `dwdn_minstrel_lute` в руках (без использования другого объекта); при смене оружия, падении или смерти музыка и анимация немедленно останавливаются.
+  3. На клиенте (`#if !SERVER`) через `Agent.SetActionChannel(1, ...)` включается `act_play_oud_stand` (с фолбэками `act_play_guitar_play_loop` / `act_play_guitar_play` / `act_play_guitar_idle`) без блокировки камеры/движения и с возвратом в `ActionIndexCache.act_none` при остановке.
+- **Управление и UI (`DWDN_InputBehavior.cs`, `Client/Audio/`, `Client/UI/`, `GUI/Prefabs/`):**
+  1. Компактный HUD (`DWDN_MinstrelHUD.xml`) и меню выбора музыки (`DWDN_MinstrelMenu.xml`) с 8 встроенными треками и безопасным сканированием `.mid` из `Documents\Mount and Blade II Bannerlord\DWDN_Midi\` и `ModuleData\Audio\CustomMidi\`.
+  2. Горячие клавиши при лютне в руках: `[P]` играть/стоп, `[O]` след. трек, `[L]` меню музыки, `[K]` режим клавиатуры (LuteMod 2 октавы `Z..M` и `Q..I`, сдвиг октавы `[` / `]` или `-` / `=`), `[Esc]` закрытие меню/выход из режима клавиатуры с корректным сбросом фокуса и курсора.
+- **Тесты и сборка:** добавлена сюита `MinstrelGameplayTestSuite` в `Tools/MechanicsTester` (6/6 тестов), `Test_Reflection_Target_Agent_SetActionChannel` в `ReflectionAbiTestSuite`, пересобран `DWDN_Script.dll` (`Release`), проверена условная компиляция `SERVER`, прогнаны `MechanicsTester --cli` и `ModValidator --cli`.

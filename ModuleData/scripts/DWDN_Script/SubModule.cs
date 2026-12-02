@@ -6,6 +6,7 @@ using TaleWorlds.Engine;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
+using DWDN_Script.Common.Behaviors;
 using DWDN_Script.Common.Duchies;
 using DWDN_Script.Server.Behaviors;
 using DWDN_Script.Server.Admin;
@@ -190,6 +191,11 @@ namespace DWDN_Script
             if (mission.GetMissionBehavior<DWDN_AdminBehavior>() == null)
             {
                 mission.AddMissionBehavior(new DWDN_AdminBehavior());
+            }
+
+            if (mission.GetMissionBehavior<DWDN_MinstrelBehavior>() == null)
+            {
+                mission.AddMissionBehavior(new DWDN_MinstrelBehavior());
             }
 
 #if !SERVER

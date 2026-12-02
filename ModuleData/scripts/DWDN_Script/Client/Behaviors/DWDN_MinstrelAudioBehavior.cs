@@ -1,10 +1,12 @@
 #if !SERVER
 using System;
+using System.Collections.Generic;
 using System.IO;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using DWDN_Script.Client.Audio;
+using DWDN_Script.Common.Minstrel;
 
 namespace DWDN_Script.Client.Behaviors
 {
@@ -20,11 +22,16 @@ namespace DWDN_Script.Client.Behaviors
         private DWDN_FluidSynthEngine _engine;
         private DWDN_MinstrelAudioMixer _mixer;
         private DWDN_MinstrelPlaylist _playlist;
+        private string _moduleRoot = string.Empty;
         private bool _initAttempted;
         private bool _warningDisplayed;
 
         public DWDN_MinstrelPlaylist Playlist => _playlist;
+        public string ModuleRoot => !string.IsNullOrEmpty(_moduleRoot) ? _moduleRoot : ResolveModuleRoot();
         public bool IsAudioReady => _engine != null && _engine.IsInitialized && _mixer != null;
+
+        public event Action<int, int, byte, byte> OnTappedLocalMidiNote;
+        public event Action<int> OnTrackCompleted;
 
         public override void AfterStart()
         {
@@ -83,8 +90,100 @@ namespace DWDN_Script.Client.Behaviors
                 agentIndex,
                 new DWDN_AudioVec3(position.x, position.y, position.z + 1.3f),
                 track,
-                startOffsetSeconds);
+                startOffsetSeconds,
+                tapEventsForNetwork: false);
             return src != null;
+        }
+
+        public bool StartBuiltinTrack(int agentIndex, Vec3 position, int trackIndex, string trackId, double startOffsetSeconds = 0.0)
+        {
+            EnsureInitialized();
+            if (!IsAudioReady || _playlist == null) return false;
+
+            DWDN_MinstrelTrackInfo track = null;
+            if (!string.IsNullOrEmpty(trackId))
+            {
+                track = _playlist.GetTrackOrDefault(trackId);
+            }
+            if ((track == null || (!string.IsNullOrEmpty(trackId) && !string.Equals(track.Id, trackId, StringComparison.OrdinalIgnoreCase)))
+                && trackIndex >= 0 && trackIndex < _playlist.Tracks.Count)
+            {
+                track = _playlist.Tracks[trackIndex];
+            }
+            if (track == null) return false;
+
+            var src = _mixer.StartOrUpdateSource(
+                agentIndex,
+                new DWDN_AudioVec3(position.x, position.y, position.z + 1.3f),
+                track,
+                startOffsetSeconds,
+                tapEventsForNetwork: false);
+            return src != null;
+        }
+
+        public bool StartCustomTrack(int agentIndex, Vec3 position, DWDN_MinstrelTrackInfo customTrack, bool tapEventsForNetwork = true)
+        {
+            EnsureInitialized();
+            if (!IsAudioReady || customTrack == null || customTrack.Song == null) return false;
+
+            var src = _mixer.StartOrUpdateSource(
+                agentIndex,
+                new DWDN_AudioVec3(position.x, position.y, position.z + 1.3f),
+                customTrack,
+                0.0,
+                tapEventsForNetwork);
+            return src != null;
+        }
+
+        public void StartStreamSource(int agentIndex, Vec3 position, int program = DWDN_MinstrelConstants.DefaultLuteProgram)
+        {
+            EnsureInitialized();
+            if (!IsAudioReady) return;
+
+            DWDN_AudioVec3 srcPos = new DWDN_AudioVec3(position.x, position.y, position.z + 1.3f);
+            var src = _mixer.StartOrUpdateStreamSource(agentIndex, srcPos, program);
+            if (src != null && src.AssignedChannel < 0)
+            {
+                DWDN_AudioVec3 listenerPos;
+                DWDN_AudioVec3 listenerRight;
+                ResolveListenerFrame(out listenerPos, out listenerRight);
+                _mixer.Update(0f, listenerPos, listenerRight);
+            }
+        }
+
+        public void PlayLocalStreamNote(int agentIndex, Vec3 position, int program, byte note, byte velocity)
+        {
+            EnsureInitialized();
+            if (!IsAudioReady) return;
+
+            DWDN_AudioVec3 srcPos = new DWDN_AudioVec3(position.x, position.y, position.z + 1.3f);
+            var src = _mixer.StartOrUpdateStreamSource(agentIndex, srcPos, program);
+            if (src != null && src.AssignedChannel < 0)
+            {
+                DWDN_AudioVec3 listenerPos;
+                DWDN_AudioVec3 listenerRight;
+                ResolveListenerFrame(out listenerPos, out listenerRight);
+                _mixer.Update(0f, listenerPos, listenerRight);
+            }
+            _mixer.EnqueueStreamNote(agentIndex, srcPos, program, note, velocity, delaySeconds: 0.0);
+        }
+
+        public void EnqueueRemoteNoteBatch(int agentIndex, Vec3 position, int program, IReadOnlyList<DWDN_MinstrelNoteEvent> notes)
+        {
+            EnsureInitialized();
+            if (!IsAudioReady || notes == null || notes.Count == 0) return;
+
+            DWDN_AudioVec3 srcPos = new DWDN_AudioVec3(position.x, position.y, position.z + 1.3f);
+            double delayAcc = 0.035; // 35 ms jitter cushion so intra-batch deltaMs spacing stays smooth
+            for (int i = 0; i < notes.Count; i++)
+            {
+                DWDN_MinstrelNoteEvent ev = notes[i];
+                if (i > 0)
+                {
+                    delayAcc += ev.DeltaMs / 1000.0;
+                }
+                _mixer.EnqueueStreamNote(agentIndex, srcPos, program, ev.Note, ev.Velocity, delayAcc);
+            }
         }
 
         public void StopMinstrelSource(int agentIndex)
@@ -120,8 +219,8 @@ namespace DWDN_Script.Client.Behaviors
 
             try
             {
-                string moduleRoot = ResolveModuleRoot();
-                _playlist = DWDN_MinstrelPlaylist.LoadFromModuleRoot(moduleRoot);
+                _moduleRoot = ResolveModuleRoot();
+                _playlist = DWDN_MinstrelPlaylist.LoadFromModuleRoot(_moduleRoot);
 
                 if (_playlist.Tracks.Count == 0 && !string.IsNullOrEmpty(_playlist.LoadError))
                 {
@@ -129,7 +228,7 @@ namespace DWDN_Script.Client.Behaviors
                     return;
                 }
 
-                string binDir = Path.Combine(moduleRoot, "bin", "Win64_Shipping_Client");
+                string binDir = Path.Combine(_moduleRoot, "bin", "Win64_Shipping_Client");
                 _engine = new DWDN_FluidSynthEngine();
                 if (!_engine.Initialize(binDir, _playlist.ResolvedSoundFontPath, enableAudioDriver: true))
                 {
@@ -140,6 +239,8 @@ namespace DWDN_Script.Client.Behaviors
                 }
 
                 _mixer = new DWDN_MinstrelAudioMixer(_engine);
+                _mixer.OnTappedSourceMidiEvent += HandleMixerTappedMidiEvent;
+                _mixer.OnTrackCompleted += HandleMixerTrackCompleted;
                 Debug.Print(string.Format(
                     "[DWDN Minstrel] FluidSynth initialized (driver={0}, sf2='{1}', tracks={2}).",
                     _engine.ActiveDriver,
@@ -208,8 +309,24 @@ namespace DWDN_Script.Client.Behaviors
             return Path.Combine(SubModule.GetGameBasePath(), "Modules", "DWDN_TRY");
         }
 
+        private void HandleMixerTappedMidiEvent(int sourceId, int program, DWDN_MidiEvent ev)
+        {
+            byte vel = ev.Kind == DWDN_MidiEventKind.NoteOff ? (byte)0 : ev.Data2;
+            OnTappedLocalMidiNote?.Invoke(sourceId, program, ev.Data1, vel);
+        }
+
+        private void HandleMixerTrackCompleted(int sourceId)
+        {
+            OnTrackCompleted?.Invoke(sourceId);
+        }
+
         private void ShutdownAudio()
         {
+            if (_mixer != null)
+            {
+                _mixer.OnTappedSourceMidiEvent -= HandleMixerTappedMidiEvent;
+                _mixer.OnTrackCompleted -= HandleMixerTrackCompleted;
+            }
             try { _mixer?.Dispose(); } catch { }
             _mixer = null;
 

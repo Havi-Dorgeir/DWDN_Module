@@ -63,6 +63,26 @@ namespace DWDN_MechanicsTester.Suites
                 Assert.IsNotNull(method, "Метод Agent.SetMaximumSpeedLimit обязан присутствовать в сборке движка (для ограничения шага упряжного коня)");
             });
 
+            RunTest(suite, "Test_Reflection_Target_Agent_SetActionChannel", () =>
+            {
+                string mbPath = Path.Combine(clientBinDir, "TaleWorlds.MountAndBlade.dll");
+                if (!File.Exists(mbPath)) return;
+
+                using MetadataLoadContext ctx = CreateMetadataContext(clientBinDir, serverBinDir);
+                Assembly asm = ctx.LoadFromAssemblyPath(Path.GetFullPath(mbPath));
+                Type? agentType = asm.GetType("TaleWorlds.MountAndBlade.Agent");
+                Type? actionSetType = asm.GetType("TaleWorlds.MountAndBlade.MBActionSet");
+                Assert.IsNotNull(agentType, "TaleWorlds.MountAndBlade.Agent must exist");
+                Assert.IsNotNull(actionSetType, "TaleWorlds.MountAndBlade.MBActionSet must exist");
+
+                Assert.IsNotNull(agentType!.GetMethod("SetActionChannel", BindingFlags.Public | BindingFlags.Instance),
+                    "Agent.SetActionChannel must exist for direct minstrel lute animation");
+                Assert.IsNotNull(agentType.GetMethod("GetCurrentAction", BindingFlags.Public | BindingFlags.Instance),
+                    "Agent.GetCurrentAction must exist for lute animation state check");
+                Assert.IsNotNull(actionSetType!.GetMethod("CheckActionAnimationClipExists", BindingFlags.Public | BindingFlags.Static),
+                    "MBActionSet.CheckActionAnimationClipExists must exist");
+            });
+
             RunTest(suite, "Test_Reflection_Target_GameNetwork_Methods", () =>
             {
                 string mbPath = Path.Combine(clientBinDir, "TaleWorlds.MountAndBlade.dll");

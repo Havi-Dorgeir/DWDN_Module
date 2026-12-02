@@ -41,6 +41,14 @@ namespace DWDN_Script.Client.Audio
         public bool IsAudible;
     }
 
+    public struct DWDN_PendingStreamNote
+    {
+        public double TriggerTimeSeconds;
+        public int Program;
+        public byte Note;
+        public byte Velocity;
+    }
+
     public sealed class DWDN_MinstrelAudioSource
     {
         public int SourceId { get; private set; }
@@ -50,6 +58,13 @@ namespace DWDN_Script.Client.Audio
         public int NextEventIndex { get; set; }
         public bool IsPlaying { get; set; }
         public bool Loop { get; set; }
+        public bool TapEventsForNetwork { get; set; }
+        public bool IsStreamSource { get; internal set; }
+        public int StreamProgram { get; internal set; }
+        public float StreamVolume { get; internal set; }
+        public double StreamClockSeconds { get; internal set; }
+        public double LastStreamActivitySeconds { get; internal set; }
+        internal readonly List<DWDN_PendingStreamNote> PendingStreamNotes = new List<DWDN_PendingStreamNote>(32);
         public int AssignedChannel { get; internal set; }
         public int LastSentVolumeCC7 { get; internal set; }
         public int LastSentPanCC10 { get; internal set; }
@@ -58,6 +73,8 @@ namespace DWDN_Script.Client.Audio
         public DWDN_MinstrelAudioSource(int sourceId)
         {
             SourceId = sourceId;
+            StreamProgram = DWDN_MinstrelPlaylist.DefaultLuteProgram;
+            StreamVolume = 1.0f;
             AssignedChannel = -1;
             LastSentVolumeCC7 = -1;
             LastSentPanCC10 = -1;
@@ -83,6 +100,17 @@ namespace DWDN_Script.Client.Audio
         private readonly int[] _slotOwnerSourceId = new[] { -1, -1, -1, -1 };
         private readonly List<SourceCandidate> _candidates = new List<SourceCandidate>(16);
         private bool _disposed;
+
+        /// <summary>
+        /// Fired when a source with TapEventsForNetwork == true emits a MIDI event (used to batch/stream local custom .mid playback).
+        /// Args: sourceId, program, midiEvent.
+        /// </summary>
+        public event Action<int, int, DWDN_MidiEvent> OnTappedSourceMidiEvent;
+
+        /// <summary>
+        /// Fired when a non-looping track finishes playback naturally.
+        /// </summary>
+        public event Action<int> OnTrackCompleted;
 
         private struct SourceCandidate
         {
@@ -207,7 +235,7 @@ namespace DWDN_Script.Client.Audio
             {
                 foreach (var src in sources)
                 {
-                    if (src == null || !src.IsPlaying || src.Track == null || src.Track.Song == null)
+                    if (src == null || !src.IsPlaying || (!src.IsStreamSource && (src.Track == null || src.Track.Song == null)))
                     {
                         continue;
                     }
@@ -239,7 +267,8 @@ namespace DWDN_Script.Client.Audio
             int sourceId,
             DWDN_AudioVec3 position,
             DWDN_MinstrelTrackInfo track,
-            double startOffsetSeconds = 0.0)
+            double startOffsetSeconds = 0.0,
+            bool tapEventsForNetwork = false)
         {
             if (_disposed || track == null || track.Song == null) return null;
 
@@ -250,13 +279,16 @@ namespace DWDN_Script.Client.Audio
                 _sources[sourceId] = src;
             }
 
-            bool trackChanged = src.Track != track;
+            bool modeOrTrackChanged = src.IsStreamSource || src.Track != track;
+            src.IsStreamSource = false;
+            src.PendingStreamNotes.Clear();
             src.Position = position;
             src.Track = track;
             src.Loop = track.Loop;
+            src.TapEventsForNetwork = tapEventsForNetwork;
             src.IsPlaying = true;
 
-            if (trackChanged)
+            if (modeOrTrackChanged)
             {
                 if (src.AssignedChannel >= 0)
                 {
@@ -267,6 +299,96 @@ namespace DWDN_Script.Client.Audio
             }
 
             return src;
+        }
+
+        public DWDN_MinstrelAudioSource StartOrUpdateStreamSource(
+            int sourceId,
+            DWDN_AudioVec3 position,
+            int program = DWDN_MinstrelPlaylist.DefaultLuteProgram,
+            float volume = 1.0f)
+        {
+            if (_disposed) return null;
+
+            DWDN_MinstrelAudioSource src;
+            if (!_sources.TryGetValue(sourceId, out src))
+            {
+                src = new DWDN_MinstrelAudioSource(sourceId);
+                _sources[sourceId] = src;
+            }
+
+            if (!src.IsStreamSource)
+            {
+                if (src.AssignedChannel >= 0)
+                {
+                    _engine?.AllNotesOff(src.AssignedChannel);
+                }
+                src.Track = null;
+                src.TapEventsForNetwork = false;
+                src.IsStreamSource = true;
+                src.StreamClockSeconds = 0.0;
+                src.PendingStreamNotes.Clear();
+                src.LastSentProgram = -1;
+            }
+
+            src.Position = position;
+            src.StreamProgram = ClampInt(program, 0, 127);
+            src.StreamVolume = ClampFloat(volume, 0.05f, 1.5f);
+            src.IsPlaying = true;
+            src.LastStreamActivitySeconds = src.StreamClockSeconds;
+            return src;
+        }
+
+        public void EnqueueStreamNote(
+            int sourceId,
+            DWDN_AudioVec3 position,
+            int program,
+            byte note,
+            byte velocity,
+            double delaySeconds = 0.0)
+        {
+            if (_disposed) return;
+
+            DWDN_MinstrelAudioSource src = StartOrUpdateStreamSource(sourceId, position, program);
+            if (src == null) return;
+
+            byte clampedNote = (byte)ClampInt(note, 0, 127);
+            byte clampedVel = (byte)ClampInt(velocity, 0, 127);
+            int clampedProg = ClampInt(program, 0, 127);
+
+            // Immediate low-latency path when already slotted and delay is zero
+            if (delaySeconds <= 0.0001 && src.AssignedChannel >= 0 && _engine != null && _engine.IsInitialized)
+            {
+                if (src.LastSentProgram != clampedProg)
+                {
+                    _engine.ProgramChange(src.AssignedChannel, clampedProg);
+                    src.LastSentProgram = clampedProg;
+                }
+
+                if (clampedVel == 0)
+                {
+                    _engine.NoteOff(src.AssignedChannel, clampedNote);
+                }
+                else
+                {
+                    _engine.NoteOn(src.AssignedChannel, clampedNote, clampedVel);
+                }
+                src.LastStreamActivitySeconds = src.StreamClockSeconds;
+                return;
+            }
+
+            if (src.PendingStreamNotes.Count >= 256)
+            {
+                src.PendingStreamNotes.RemoveAt(0);
+            }
+
+            src.PendingStreamNotes.Add(new DWDN_PendingStreamNote
+            {
+                TriggerTimeSeconds = src.StreamClockSeconds + Math.Max(0.0, delaySeconds),
+                Program = clampedProg,
+                Note = clampedNote,
+                Velocity = clampedVel
+            });
+            src.LastStreamActivitySeconds = src.StreamClockSeconds + Math.Max(0.0, delaySeconds);
         }
 
         public void UpdateSourcePosition(int sourceId, DWDN_AudioVec3 position)
@@ -317,7 +439,7 @@ namespace DWDN_Script.Client.Audio
             _candidates.Clear();
             foreach (var src in _sources.Values)
             {
-                if (!src.IsPlaying || src.Track == null || src.Track.Song == null)
+                if (!src.IsPlaying || (!src.IsStreamSource && (src.Track == null || src.Track.Song == null)))
                 {
                     continue;
                 }
@@ -382,15 +504,93 @@ namespace DWDN_Script.Client.Audio
             }
 
             // 4. Advance all playing timelines and dispatch MIDI + 3D CC for active slots
+            List<int> completedSources = null;
             foreach (var src in _sources.Values)
             {
-                if (!src.IsPlaying || src.Track == null || src.Track.Song == null)
+                if (!src.IsPlaying)
+                {
+                    continue;
+                }
+
+                bool isSlotted = src.AssignedChannel >= 0 && _engine != null && _engine.IsInitialized;
+
+                if (src.IsStreamSource)
+                {
+                    int targetProg = src.StreamProgram;
+                    if (isSlotted)
+                    {
+                        if (src.LastSentProgram != targetProg)
+                        {
+                            _engine.ProgramChange(src.AssignedChannel, targetProg);
+                            src.LastSentProgram = targetProg;
+                        }
+
+                        DWDN_SpatialMixParams spatial = ComputeSpatialParams(
+                            src.Position,
+                            listenerPos,
+                            listenerRight,
+                            src.StreamVolume,
+                            MaxAudibleDistanceMeters);
+
+                        if (src.LastSentVolumeCC7 != spatial.MidiVolumeCC7)
+                        {
+                            _engine.SetControlChange(src.AssignedChannel, 7, spatial.MidiVolumeCC7);
+                            src.LastSentVolumeCC7 = spatial.MidiVolumeCC7;
+                        }
+
+                        if (src.LastSentPanCC10 != spatial.MidiPanCC10)
+                        {
+                            _engine.SetControlChange(src.AssignedChannel, 10, spatial.MidiPanCC10);
+                            src.LastSentPanCC10 = spatial.MidiPanCC10;
+                        }
+                    }
+
+                    src.StreamClockSeconds += dt;
+                    if (src.PendingStreamNotes.Count > 0)
+                    {
+                        int dispatched = 0;
+                        for (int p = 0; p < src.PendingStreamNotes.Count; p++)
+                        {
+                            DWDN_PendingStreamNote pn = src.PendingStreamNotes[p];
+                            if (pn.TriggerTimeSeconds > src.StreamClockSeconds)
+                            {
+                                break;
+                            }
+
+                            if (isSlotted)
+                            {
+                                if (src.LastSentProgram != pn.Program)
+                                {
+                                    _engine.ProgramChange(src.AssignedChannel, pn.Program);
+                                    src.LastSentProgram = pn.Program;
+                                }
+
+                                if (pn.Velocity == 0)
+                                {
+                                    _engine.NoteOff(src.AssignedChannel, pn.Note);
+                                }
+                                else
+                                {
+                                    _engine.NoteOn(src.AssignedChannel, pn.Note, pn.Velocity);
+                                }
+                            }
+                            dispatched++;
+                        }
+
+                        if (dispatched > 0)
+                        {
+                            src.PendingStreamNotes.RemoveRange(0, dispatched);
+                        }
+                    }
+                    continue;
+                }
+
+                if (src.Track == null || src.Track.Song == null)
                 {
                     continue;
                 }
 
                 DWDN_MidiSong song = src.Track.Song;
-                bool isSlotted = src.AssignedChannel >= 0 && _engine != null && _engine.IsInitialized;
 
                 if (isSlotted)
                 {
@@ -425,9 +625,16 @@ namespace DWDN_Script.Client.Audio
 
                 while (src.NextEventIndex < events.Length && events[src.NextEventIndex].TimeSeconds <= targetTime)
                 {
+                    DWDN_MidiEvent ev = events[src.NextEventIndex];
                     if (isSlotted)
                     {
-                        DispatchEvent(src, events[src.NextEventIndex]);
+                        DispatchEvent(src, ev);
+                    }
+                    if (src.TapEventsForNetwork && ev.Channel != 9 &&
+                        (ev.Kind == DWDN_MidiEventKind.NoteOn || ev.Kind == DWDN_MidiEventKind.NoteOff))
+                    {
+                        int effectiveProgram = src.Track.OverrideProgram ? src.Track.Program : (src.LastSentProgram >= 0 ? src.LastSentProgram : src.Track.Program);
+                        OnTappedSourceMidiEvent?.Invoke(src.SourceId, effectiveProgram, ev);
                     }
                     src.NextEventIndex++;
                 }
@@ -450,7 +657,17 @@ namespace DWDN_Script.Client.Audio
                     {
                         src.IsPlaying = false;
                         ReleaseSlotIfOwned(src);
+                        if (completedSources == null) completedSources = new List<int>(2);
+                        completedSources.Add(src.SourceId);
                     }
+                }
+            }
+
+            if (completedSources != null)
+            {
+                for (int i = 0; i < completedSources.Count; i++)
+                {
+                    OnTrackCompleted?.Invoke(completedSources[i]);
                 }
             }
         }

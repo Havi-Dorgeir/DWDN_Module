@@ -96,6 +96,19 @@ namespace DWDN_Script.Client.Behaviors
                     }
                 }
 
+                if (Mission.GetMissionBehavior<DWDN_MinstrelView>() == null)
+                {
+                    try
+                    {
+                        screen.AddMissionView(new DWDN_MinstrelView());
+                        Debug.Print("[DWDN] DWDN_MinstrelView успешно установлен через AddMissionView.");
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Debug.Print($"[DWDN ERROR] Ошибка при установке DWDN_MinstrelView: {ex}");
+                    }
+                }
+
                 _installed = true;
             }
         }

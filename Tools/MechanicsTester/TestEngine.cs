@@ -109,10 +109,16 @@ namespace DWDN_MechanicsTester
             LogSuite(logger, pathSuite);
 
             // 8. Minstrel FluidSynth, MIDI & 3D Audio Mixer suite
-            logger?.Invoke("\n[8/8] Running MinstrelAudioTestSuite...");
+            logger?.Invoke("\n[8/9] Running MinstrelAudioTestSuite...");
             var minstrelSuite = MinstrelAudioTestSuite.Run(ModRootDir);
             report.Suites.Add(minstrelSuite);
             LogSuite(logger, minstrelSuite);
+
+            // 9. Minstrel Gameplay, Rate-Limiter, Keyboard & Custom MIDI suite
+            logger?.Invoke("\n[9/9] Running MinstrelGameplayTestSuite...");
+            var minstrelGameplaySuite = MinstrelGameplayTestSuite.Run(ModRootDir);
+            report.Suites.Add(minstrelGameplaySuite);
+            LogSuite(logger, minstrelGameplaySuite);
 
             totalSw.Stop();
             report.TotalDurationMs = totalSw.Elapsed.TotalMilliseconds;

@@ -4,6 +4,7 @@ using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.MountAndBlade.Network.Messages;
 using DWDN_Script.Common.Duchies;
+using DWDN_Script.Common.Minstrel;
 
 namespace DWDN_Script.Common.Network
 {
@@ -458,5 +459,256 @@ namespace DWDN_Script.Common.Network
 
         protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
         protected override string OnGetLogFormat() => $"SyncAdminConfigMessage: ArtyT1={ArtilleryLimitTeam1}, ArtyT2={ArtilleryLimitTeam2}, EventPause={EventPause}, WarmupDamage={WarmupDamageEnabled}";
+    }
+
+    internal static class DWDN_MinstrelNetCompression
+    {
+        public static readonly CompressionInfo.Integer PlayMode = new CompressionInfo.Integer(0, 3, true);
+        public static readonly CompressionInfo.Integer TrackIndex = new CompressionInfo.Integer(-1, DWDN_MinstrelConstants.MaxTrackIndex, true);
+        public static readonly CompressionInfo.Integer Midi7Bit = new CompressionInfo.Integer(0, 127, true);
+        public static readonly CompressionInfo.Integer BatchCount = new CompressionInfo.Integer(0, DWDN_MinstrelConstants.MaxNotesPerBatch, true);
+        public static readonly CompressionInfo.Integer DeltaMs = new CompressionInfo.Integer(0, DWDN_MinstrelConstants.MaxDeltaMs, true);
+        public static readonly CompressionInfo.Integer ElapsedMs = new CompressionInfo.Integer(0, DWDN_MinstrelConstants.MaxElapsedMs, true);
+
+        public static int Clamp(int value, int min, int max)
+        {
+            return value < min ? min : (value > max ? max : value);
+        }
+    }
+
+    /// <summary>
+    /// Client -> Server: request to start, switch, or stop Minstrel lute playback.
+    /// Built-in tracks use TrackIndex/TrackId; CustomMidi and Keyboard modes signal active lute animation/stream state.
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromClient)]
+    public sealed class RequestMinstrelTrackMessage : GameNetworkMessage
+    {
+        public byte PlayMode { get; set; }
+        public int TrackIndex { get; set; } = -1;
+        public string TrackId { get; set; } = "";
+        public int Program { get; set; } = DWDN_MinstrelConstants.DefaultLuteProgram;
+
+        public RequestMinstrelTrackMessage() { }
+
+        public RequestMinstrelTrackMessage(DWDN_MinstrelPlayMode playMode, int trackIndex, string trackId, int program = DWDN_MinstrelConstants.DefaultLuteProgram)
+        {
+            PlayMode = (byte)playMode;
+            TrackIndex = trackIndex;
+            TrackId = trackId ?? "";
+            Program = program;
+        }
+
+        protected override void OnWrite()
+        {
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(PlayMode, 0, 3), DWDN_MinstrelNetCompression.PlayMode);
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(TrackIndex, -1, DWDN_MinstrelConstants.MaxTrackIndex), DWDN_MinstrelNetCompression.TrackIndex);
+            WriteStringToPacket(TrackId ?? "");
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(Program, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            PlayMode = (byte)ReadIntFromPacket(DWDN_MinstrelNetCompression.PlayMode, ref bufferReadValid);
+            TrackIndex = ReadIntFromPacket(DWDN_MinstrelNetCompression.TrackIndex, ref bufferReadValid);
+            TrackId = ReadStringFromPacket(ref bufferReadValid);
+            Program = ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"RequestMinstrelTrackMessage: Mode={PlayMode}, Index={TrackIndex}, Track={TrackId}, Prog={Program}";
+    }
+
+    /// <summary>
+    /// Server -> Client: synchronizes a minstrel agent's playback state, built-in track, and elapsed offset.
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromServer)]
+    public sealed class SyncMinstrelTrackMessage : GameNetworkMessage
+    {
+        public int AgentIndex { get; set; } = -1;
+        public byte PlayMode { get; set; }
+        public int TrackIndex { get; set; } = -1;
+        public string TrackId { get; set; } = "";
+        public int Program { get; set; } = DWDN_MinstrelConstants.DefaultLuteProgram;
+        public int ElapsedMs { get; set; }
+
+        public SyncMinstrelTrackMessage() { }
+
+        public SyncMinstrelTrackMessage(
+            int agentIndex,
+            DWDN_MinstrelPlayMode playMode,
+            int trackIndex,
+            string trackId,
+            int program,
+            int elapsedMs)
+        {
+            AgentIndex = agentIndex;
+            PlayMode = (byte)playMode;
+            TrackIndex = trackIndex;
+            TrackId = trackId ?? "";
+            Program = program;
+            ElapsedMs = elapsedMs;
+        }
+
+        protected override void OnWrite()
+        {
+            WriteAgentIndexToPacket(AgentIndex);
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(PlayMode, 0, 3), DWDN_MinstrelNetCompression.PlayMode);
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(TrackIndex, -1, DWDN_MinstrelConstants.MaxTrackIndex), DWDN_MinstrelNetCompression.TrackIndex);
+            WriteStringToPacket(TrackId ?? "");
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(Program, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ElapsedMs, 0, DWDN_MinstrelConstants.MaxElapsedMs), DWDN_MinstrelNetCompression.ElapsedMs);
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            AgentIndex = ReadAgentIndexFromPacket(ref bufferReadValid);
+            PlayMode = (byte)ReadIntFromPacket(DWDN_MinstrelNetCompression.PlayMode, ref bufferReadValid);
+            TrackIndex = ReadIntFromPacket(DWDN_MinstrelNetCompression.TrackIndex, ref bufferReadValid);
+            TrackId = ReadStringFromPacket(ref bufferReadValid);
+            Program = ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+            ElapsedMs = ReadIntFromPacket(DWDN_MinstrelNetCompression.ElapsedMs, ref bufferReadValid);
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"SyncMinstrelTrackMessage: Agent={AgentIndex}, Mode={PlayMode}, Index={TrackIndex}, Track={TrackId}, ElapsedMs={ElapsedMs}";
+    }
+
+    /// <summary>
+    /// Client -> Server: compact batch (up to 16 notes) for custom MIDI or live keyboard streaming.
+    /// Neither .mid files nor SoundFont assets are ever transmitted over the network.
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromClient)]
+    public sealed class RequestMinstrelNoteBatchMessage : GameNetworkMessage
+    {
+        public int Program { get; set; } = DWDN_MinstrelConstants.DefaultLuteProgram;
+        public List<DWDN_MinstrelNoteEvent> Notes { get; set; } = new List<DWDN_MinstrelNoteEvent>();
+
+        public RequestMinstrelNoteBatchMessage() { }
+
+        public RequestMinstrelNoteBatchMessage(int program, IReadOnlyList<DWDN_MinstrelNoteEvent> notes)
+        {
+            Program = program;
+            Notes = new List<DWDN_MinstrelNoteEvent>();
+            if (notes != null)
+            {
+                int count = Math.Min(notes.Count, DWDN_MinstrelConstants.MaxNotesPerBatch);
+                for (int i = 0; i < count; i++)
+                {
+                    Notes.Add(notes[i]);
+                }
+            }
+        }
+
+        protected override void OnWrite()
+        {
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(Program, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+            int count = Notes != null ? Math.Min(Notes.Count, DWDN_MinstrelConstants.MaxNotesPerBatch) : 0;
+            WriteIntToPacket(count, DWDN_MinstrelNetCompression.BatchCount);
+            for (int i = 0; i < count; i++)
+            {
+                DWDN_MinstrelNoteEvent ev = Notes[i];
+                WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ev.Note, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+                WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ev.Velocity, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+                WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ev.DeltaMs, 0, DWDN_MinstrelConstants.MaxDeltaMs), DWDN_MinstrelNetCompression.DeltaMs);
+            }
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            Program = ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+            int count = ReadIntFromPacket(DWDN_MinstrelNetCompression.BatchCount, ref bufferReadValid);
+            if (!bufferReadValid || count < 0 || count > DWDN_MinstrelConstants.MaxNotesPerBatch)
+            {
+                Notes = new List<DWDN_MinstrelNoteEvent>();
+                return false;
+            }
+
+            Notes = new List<DWDN_MinstrelNoteEvent>(count);
+            for (int i = 0; i < count; i++)
+            {
+                byte note = (byte)ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+                byte vel = (byte)ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+                ushort delta = (ushort)ReadIntFromPacket(DWDN_MinstrelNetCompression.DeltaMs, ref bufferReadValid);
+                Notes.Add(new DWDN_MinstrelNoteEvent(note, vel, delta));
+            }
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"RequestMinstrelNoteBatchMessage: Prog={Program}, Count={Notes?.Count ?? 0}";
+    }
+
+    /// <summary>
+    /// Server -> Client: rate-limited note batch broadcast to listeners within ~35m.
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromServer)]
+    public sealed class SyncMinstrelNoteBatchMessage : GameNetworkMessage
+    {
+        public int AgentIndex { get; set; } = -1;
+        public int Program { get; set; } = DWDN_MinstrelConstants.DefaultLuteProgram;
+        public List<DWDN_MinstrelNoteEvent> Notes { get; set; } = new List<DWDN_MinstrelNoteEvent>();
+
+        public SyncMinstrelNoteBatchMessage() { }
+
+        public SyncMinstrelNoteBatchMessage(int agentIndex, int program, IReadOnlyList<DWDN_MinstrelNoteEvent> notes)
+        {
+            AgentIndex = agentIndex;
+            Program = program;
+            Notes = new List<DWDN_MinstrelNoteEvent>();
+            if (notes != null)
+            {
+                int count = Math.Min(notes.Count, DWDN_MinstrelConstants.MaxNotesPerBatch);
+                for (int i = 0; i < count; i++)
+                {
+                    Notes.Add(notes[i]);
+                }
+            }
+        }
+
+        protected override void OnWrite()
+        {
+            WriteAgentIndexToPacket(AgentIndex);
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(Program, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+            int count = Notes != null ? Math.Min(Notes.Count, DWDN_MinstrelConstants.MaxNotesPerBatch) : 0;
+            WriteIntToPacket(count, DWDN_MinstrelNetCompression.BatchCount);
+            for (int i = 0; i < count; i++)
+            {
+                DWDN_MinstrelNoteEvent ev = Notes[i];
+                WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ev.Note, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+                WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ev.Velocity, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+                WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ev.DeltaMs, 0, DWDN_MinstrelConstants.MaxDeltaMs), DWDN_MinstrelNetCompression.DeltaMs);
+            }
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            AgentIndex = ReadAgentIndexFromPacket(ref bufferReadValid);
+            Program = ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+            int count = ReadIntFromPacket(DWDN_MinstrelNetCompression.BatchCount, ref bufferReadValid);
+            if (!bufferReadValid || count < 0 || count > DWDN_MinstrelConstants.MaxNotesPerBatch)
+            {
+                Notes = new List<DWDN_MinstrelNoteEvent>();
+                return false;
+            }
+
+            Notes = new List<DWDN_MinstrelNoteEvent>(count);
+            for (int i = 0; i < count; i++)
+            {
+                byte note = (byte)ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+                byte vel = (byte)ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+                ushort delta = (ushort)ReadIntFromPacket(DWDN_MinstrelNetCompression.DeltaMs, ref bufferReadValid);
+                Notes.Add(new DWDN_MinstrelNoteEvent(note, vel, delta));
+            }
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"SyncMinstrelNoteBatchMessage: Agent={AgentIndex}, Prog={Program}, Count={Notes?.Count ?? 0}";
     }
 }

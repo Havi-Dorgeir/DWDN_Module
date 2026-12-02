@@ -178,6 +178,8 @@
     <Compile Include="Common\Duchies\DWDN_LoadoutSelection.cs" />
     <Compile Include="Common\Duchies\DWDN_DuchyManager.cs" />
     <Compile Include="Common\Admin\DWDN_AdminProtocol.cs" />
+    <Compile Include="Common\Behaviors\DWDN_MinstrelBehavior.cs" />
+    <Compile Include="Common\Minstrel\DWDN_MinstrelLogic.cs" />
     <Compile Include="Common\Network\DWDN_NetworkMessages.cs" />
     <Compile Include="Common\Network\DWDN_NetworkHelper.cs" />
     <Compile Include="Server\Behaviors\DWDN_ServerLoadoutBehavior.cs" />
@@ -195,6 +197,8 @@
     <Compile Include="Client\Audio\DWDN_MidiParser.cs" />
     <Compile Include="Client\Audio\DWDN_MinstrelPlaylist.cs" />
     <Compile Include="Client\Audio\DWDN_MinstrelAudioMixer.cs" />
+    <Compile Include="Client\Audio\DWDN_MinstrelKeyboardMap.cs" />
+    <Compile Include="Client\Audio\DWDN_MinstrelCustomMidiCatalog.cs" />
     <Compile Include="Client\Behaviors\DWDN_ClientMissionComponent.cs" />
     <Compile Include="Client\Behaviors\DWDN_MinstrelAudioBehavior.cs" />
     <Compile Include="Client\UI\DWDN_PreviewInputs.cs" />
@@ -208,6 +212,8 @@
     <Compile Include="Client\UI\DWDN_ClassSelectionVM.cs" />
     <Compile Include="Client\UI\DWDN_ArtilleryHitchVM.cs" />
     <Compile Include="Client\UI\DWDN_ArtilleryHitchView.cs" />
+    <Compile Include="Client\UI\DWDN_MinstrelVM.cs" />
+    <Compile Include="Client\UI\DWDN_MinstrelView.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminPanelVM.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminMissionView.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminPanelOptionProvider.cs" />
