@@ -338,6 +338,22 @@ namespace DWDN_Script.Common.Duchies
             bannerman.DefaultLoadout = bannerman.CreateDefaultLoadout(banreich.Id);
             banreich.Classes.Add(bannerman);
 
+            // 7.1 Minstrel (Stage 1: outfit + lute, no buffs or team limit)
+            var minstrel = new DWDN_ClassDefinition(
+                "mp_Minstrel",
+                "Менестрель",
+                "Бродячий музыкант и менестрель с лютней.",
+                "mp_Minstrel_hero"
+            );
+            minstrel.AllowedHelmets.AddRange(new[] { "" });
+            minstrel.AllowedCapes.AddRange(new[] { "archer_scarf" });
+            minstrel.AllowedBodyArmors.AddRange(new[] { "ratay_overcoat" });
+            minstrel.AllowedGloves.AddRange(new[] { "" });
+            minstrel.AllowedLegs.AddRange(new[] { "ratay_hose" });
+            minstrel.AllowedWeaponsSlot0.AddRange(new[] { "dwdn_minstrel_lute" });
+            minstrel.DefaultLoadout = minstrel.CreateDefaultLoadout(banreich.Id);
+            banreich.Classes.Add(minstrel);
+
             // 7. Стрелок (Объединенный класс лучников и арбалетчиков)
             var marksman = new DWDN_ClassDefinition(
                 "mp_DWDN_Archer",

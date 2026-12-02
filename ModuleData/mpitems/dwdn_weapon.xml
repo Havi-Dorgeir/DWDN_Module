@@ -251,4 +251,14 @@
 		</ItemComponent>
 		<Flags />
 	</Item>
+
+	<!-- Minstrel Lute (Stage 1: Native musical_instrument_oud mesh without buffs) -->
+	<Item multiplayer_item="true" id="dwdn_minstrel_lute" name="{=*}Лютня" body_name="bo_musical_instrument_oud" recalculate_body="false" mesh="musical_instrument_oud" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="1.5" appearance="1" Type="OneHandedWeapon" item_holsters="abdomen_left">
+		<ItemComponent>
+			<Weapon weapon_class="Mace" weapon_balance="100" thrust_speed="78" speed_rating="97" missile_speed="0" weapon_length="75" swing_damage="10" swing_damage_type="Blunt" item_usage="onehanded_shield_swing" physics_material="wood_weapon">
+				<WeaponFlags MeleeWeapon="true" />
+			</Weapon>
+		</ItemComponent>
+		<Flags CanBePickedUpFromCorpse="false" />
+	</Item>
 </Items>

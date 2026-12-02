@@ -1,5 +1,17 @@
-<!--You can add new or override old action sets by adding nodes to this xml. For examples please refer to: Native/ModuleData/action_sets.xml.-->
+<?xml version="1.0" encoding="utf-8"?>
 <action_sets>
-	<replace_this_with_actual_nodes/>
+	<!-- Forward native standing musician animations from as_human_musician into the combat human action set -->
+	<action_set id="as_human_warrior" skeleton="human_skeleton" movement_system="bipedal">
+		<action type="act_play_oud_stand" animation="musician_oud_stand_loop" />
+		<action type="act_play_guitar_start" animation="anim_musician_start_stand" />
+		<action type="act_play_guitar_play" animation="anim_musician_play_stand" />
+		<action type="act_play_guitar_play_loop" animation="anim_musician_play_loop_stand" />
+		<action type="act_play_guitar_end" animation="anim_musician_end_stand" />
+		<action type="act_play_guitar_idle" animation="anim_musician_idle_stand" />
+		<action type="act_musician_equip_stand" animation="musician_equip_stand" />
+		<action type="act_musician_idle_stand_calm" animation="musician_idle_stand_calm" />
+		<action type="act_musician_idle_stand_active" animation="musician_idle_stand_active" />
+		<action type="act_musician_idle_stand_cheerful" animation="musician_idle_stand_cheerful" />
+	</action_set>
 </action_sets>
 

@@ -141,6 +141,7 @@ namespace DWDN_Script.Client.UI
             bool hasAmmo = false;
             bool hasRanged = false;
             bool hasFirearm = false;
+            bool hasInstrument = false;
 
             foreach (var id in itemIds)
             {
@@ -152,6 +153,7 @@ namespace DWDN_Script.Client.UI
                 if (lower.Contains("pike")) hasPike = true;
                 if (lower.Contains("spear") || lower.Contains("lance")) hasSpear = true;
                 if (lower.Contains("bow") || lower.Contains("crossbow")) hasRanged = true;
+                if (lower.Contains("lute") || lower.Contains("oud") || lower.Contains("instrument")) hasInstrument = true;
 
                 ItemObject item = MBObjectManager.Instance?.GetObject<ItemObject>(id);
                 if (item != null)
@@ -169,6 +171,7 @@ namespace DWDN_Script.Client.UI
             if (hasSpear) return "Копьё";
             if (hasAmmo) return "Боеприпасы";
             if (hasRanged) return "Стрелковое оружие";
+            if (hasInstrument) return "Инструмент";
             return "Оружие";
         }
 
