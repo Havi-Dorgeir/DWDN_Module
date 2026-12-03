@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -180,8 +180,13 @@
     <Compile Include="Common\Admin\DWDN_AdminProtocol.cs" />
     <Compile Include="Common\Behaviors\DWDN_MinstrelBehavior.cs" />
     <Compile Include="Common\Minstrel\DWDN_MinstrelLogic.cs" />
+    <Compile Include="Common\Minstrel\DWDN_MinstrelPlaylist.cs" />
+    <Compile Include="Common\Minstrel\DWDN_InstrumentProfile.cs" />
+    <Compile Include="Common\Minstrel\DWDN_MidiParser.cs" />
+    <Compile Include="Common\Minstrel\DWDN_InstrumentNoteSelector.cs" />
     <Compile Include="Common\Network\DWDN_NetworkMessages.cs" />
     <Compile Include="Common\Network\DWDN_NetworkHelper.cs" />
+    <Compile Include="Common\Network\DWDN_PeerPerksCapacityGuard.cs" />
     <Compile Include="Server\Behaviors\DWDN_ServerLoadoutBehavior.cs" />
     <Compile Include="Server\Admin\DWDN_AdminService.cs" />
     <Compile Include="Server\Admin\DWDN_AdminGameHandler.cs" />
@@ -194,13 +199,21 @@
     <Compile Include="DWDN_InputBehavior.cs" />
     <Compile Include="Client\Audio\DWDN_FluidSynthNative.cs" />
     <Compile Include="Client\Audio\DWDN_FluidSynthEngine.cs" />
-    <Compile Include="Client\Audio\DWDN_MidiParser.cs" />
     <Compile Include="Client\Audio\DWDN_MinstrelPlaylist.cs" />
+    <Compile Include="Client\Audio\DWDN_Instrument3DSoundPlayer.cs" />
     <Compile Include="Client\Audio\DWDN_MinstrelAudioMixer.cs" />
     <Compile Include="Client\Audio\DWDN_MinstrelKeyboardMap.cs" />
     <Compile Include="Client\Audio\DWDN_MinstrelCustomMidiCatalog.cs" />
     <Compile Include="Client\Behaviors\DWDN_ClientMissionComponent.cs" />
+    <Compile Include="Client\Behaviors\DWDN_HornGrip.cs" />
+    <Compile Include="Client\Behaviors\DWDN_HornMeshMasks.cs" />
+    <Compile Include="Client\Behaviors\DWDN_HornVisualController.cs" />
+    <Compile Include="Client\Behaviors\DWDN_InstrumentVisualCleanup.cs" />
+    <Compile Include="Client\Behaviors\DWDN_LuteVisualController.cs" />
+    <Compile Include="Client\Behaviors\DWDN_LuteVisualState.cs" />
     <Compile Include="Client\Behaviors\DWDN_MinstrelAudioBehavior.cs" />
+    <Compile Include="Client\Network\DWDN_LocalHostConfig.cs" />
+    <Compile Include="Client\Network\DWDN_LocalHostRedirector.cs" />
     <Compile Include="Client\UI\DWDN_PreviewInputs.cs" />
     <Compile Include="Client\UI\DWDN_PreviewBuilder.cs" />
     <Compile Include="Client\UI\DWDN_CharacterPreview.cs" />
@@ -220,6 +233,17 @@
   </ItemGroup>
 
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+
+  <PropertyGroup>
+    <DWDNLuteClipBuilder>$(MSBuildProjectDirectory)\..\..\..\Tools\Build-LuteClips.ps1</DWDNLuteClipBuilder>
+    <DWDNLuteSourceClips>$(BannerlordDir)\Modules\Native\AssetPackages\animation_clips.tpac</DWDNLuteSourceClips>
+    <DWDNLuteClipPackage>$(MSBuildProjectDirectory)\..\..\..\AssetPackages\dwdn_lute_clips.tpac</DWDNLuteClipPackage>
+  </PropertyGroup>
+  <Target Name="DWDNBuildLuteClips" BeforeTargets="CoreCompile"
+          Inputs="$(DWDNLuteClipBuilder);$(DWDNLuteSourceClips)" Outputs="$(DWDNLuteClipPackage)"
+          Condition="'$(OS)' == 'Windows_NT'">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(DWDNLuteClipBuilder)&quot; -NativeClips &quot;$(DWDNLuteSourceClips)&quot; -OutputPath &quot;$(DWDNLuteClipPackage)&quot;" />
+  </Target>
 
   <!--
     Серверная DLL (DWDN_Script.Server.dll) с Bannerlord v1.5.7 собирается ОТДЕЛЬНЫМ

@@ -8,6 +8,7 @@ using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using DWDN_Script.Common.Behaviors;
 using DWDN_Script.Common.Duchies;
+using DWDN_Script.Common.Network;
 using DWDN_Script.Server.Behaviors;
 using DWDN_Script.Server.Admin;
 #if !SERVER
@@ -16,6 +17,7 @@ using TaleWorlds.GauntletUI.BaseTypes;
 using TaleWorlds.ScreenSystem;
 using TaleWorlds.TwoDimension;
 using DWDN_Script.Client.Behaviors;
+using DWDN_Script.Client.Network;
 using DWDN_Script.Client.UI.Admin;
 #endif
 
@@ -104,9 +106,11 @@ namespace DWDN_Script
             base.OnSubModuleLoad();
 
             DWDN_DuchyManager.Initialize();
+            DWDN_PeerPerksCapacityGuard.Install();
 #if !SERVER
             if (!GameNetwork.IsDedicatedServer)
             {
+                DWDN_LocalHostRedirector.Initialize();
                 EnsureTexturesLoaded();
                 if (LoadingWindow.IsLoadingWindowActive)
                 {
@@ -121,9 +125,11 @@ namespace DWDN_Script
             base.OnBeforeInitialModuleScreenSetAsRoot();
 
             DWDN_DuchyManager.Initialize();
+            DWDN_PeerPerksCapacityGuard.Install();
 #if !SERVER
             if (!GameNetwork.IsDedicatedServer)
             {
+                DWDN_LocalHostRedirector.Initialize();
                 EnsureTexturesLoaded();
                 if (LoadingWindow.IsLoadingWindowActive)
                 {
@@ -136,6 +142,12 @@ namespace DWDN_Script
                 "DWDN Module успешно загружен!",
                 Colors.Green
             ));
+#if !SERVER
+            if (!GameNetwork.IsDedicatedServer)
+            {
+                DWDN_LocalHostRedirector.NotifyStartupStatus();
+            }
+#endif
         }
 
         public override void OnMultiplayerGameStart(Game game, object starterObject)
@@ -145,6 +157,12 @@ namespace DWDN_Script
             {
                 game.AddGameHandler<DWDN_AdminGameHandler>();
             }
+#if !SERVER
+            if (!GameNetwork.IsDedicatedServer)
+            {
+                DWDN_LocalHostRedirector.EnsureListenerAttached();
+            }
+#endif
         }
 
         public override void OnBeforeMissionBehaviorInitialize(Mission mission)
@@ -162,6 +180,9 @@ namespace DWDN_Script
         private void AddMissionBehaviors(Mission mission)
         {
             if (mission == null) return;
+
+            DWDN_PeerPerksCapacityGuard.Install();
+            DWDN_PeerPerksCapacityGuard.EnsureAllPeers();
 
             if (mission.GetMissionBehavior<DWDN_FirearmsBehavior>() == null)
             {
@@ -249,6 +270,7 @@ namespace DWDN_Script
 
             try
             {
+                DWDN_LocalHostRedirector.Tick();
                 if (!IsTwoDimTextureAlive(_injectedFactionTexture))
                     _factionTextureLoaded = false;
 

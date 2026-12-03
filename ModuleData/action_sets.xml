@@ -1,17 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <action_sets>
-	<!-- Forward native standing musician animations from as_human_musician into the combat human action set -->
+	<!-- The lute clips reference Native animation tracks with movement and collision overrides removed. -->
 	<action_set id="as_human_warrior" skeleton="human_skeleton" movement_system="bipedal">
-		<action type="act_play_oud_stand" animation="musician_oud_stand_loop" />
+		<action type="act_idle_dwdn_horn_play" animation="musician_cornu_stand_loop" />
+		<action type="act_play_oud_stand" animation="dwdn_lute_musician_oud_stand_loop" />
+		<action type="act_play_cornu_stand" animation="musician_cornu_stand_loop" />
 		<action type="act_play_guitar_start" animation="anim_musician_start_stand" />
 		<action type="act_play_guitar_play" animation="anim_musician_play_stand" />
 		<action type="act_play_guitar_play_loop" animation="anim_musician_play_loop_stand" />
-		<action type="act_play_guitar_end" animation="anim_musician_end_stand" />
+		<action type="act_play_guitar_end" animation="dwdn_lute_anim_musician_end_stand" />
 		<action type="act_play_guitar_idle" animation="anim_musician_idle_stand" />
-		<action type="act_musician_equip_stand" animation="musician_equip_stand" />
+		<action type="act_musician_equip_stand" animation="dwdn_lute_musician_equip_stand" />
 		<action type="act_musician_idle_stand_calm" animation="musician_idle_stand_calm" />
 		<action type="act_musician_idle_stand_active" animation="musician_idle_stand_active" />
 		<action type="act_musician_idle_stand_cheerful" animation="musician_idle_stand_cheerful" />
+	</action_set>
+	<action_set id="as_human_female_warrior" base_set="as_human_warrior">
+		<action type="act_idle_dwdn_horn_play" animation="musician_cornu_stand_loop" />
 	</action_set>
 </action_sets>
 

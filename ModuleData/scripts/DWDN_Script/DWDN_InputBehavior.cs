@@ -1,4 +1,4 @@
-﻿#if !SERVER
+#if !SERVER
 using System.Collections.Generic;
 using TaleWorlds.Core;
 using TaleWorlds.InputSystem;
@@ -100,7 +100,7 @@ namespace DWDN_Script
         private bool HandleMinstrelInput()
         {
             DWDN_MinstrelBehavior minstrel = DWDN_MinstrelBehavior.Instance;
-            if (minstrel == null || !minstrel.IsLocalPlayerHoldingLute)
+            if (minstrel == null || !minstrel.IsLocalPlayerInInstrumentPlayMode)
             {
                 ReleaseAllHeldNotes(minstrel);
                 return false;
@@ -113,6 +113,11 @@ namespace DWDN_Script
             }
 
             DWDN_MinstrelView view = DWDN_MinstrelView.Instance;
+            if (view?.IsMenuOpen == true)
+            {
+                ReleaseAllHeldNotes(minstrel);
+                return true;
+            }
             InputContext ctx = view != null ? view.GetActiveInputContext() : null;
             if (ctx == null)
             {
@@ -120,38 +125,27 @@ namespace DWDN_Script
                 return true;
             }
 
-            // Toggle Music Selection Menu [L]
-            if (ctx.IsKeyPressed(InputKey.L))
+            if (view != null && !view.IsMenuOpen &&
+                (ctx.IsKeyPressed(InputKey.RightMouseButton) ||
+                 (!minstrel.IsKeyboardModeActive && ctx.IsKeyPressed(InputKey.L))))
             {
                 ReleaseAllHeldNotes(minstrel);
-                view?.ToggleMenu();
+                Agent.Main.MovementFlags &= ~(Agent.MovementControlFlag.DefendMask | Agent.MovementControlFlag.DefendBlock);
+                view.OpenMenu();
                 return true;
             }
 
-            // Close menu or exit keyboard mode with [Escape]
-            if (ctx.IsKeyPressed(InputKey.Escape))
+            if (minstrel.IsKeyboardModeActive && ctx.IsKeyPressed(InputKey.Escape))
             {
-                if (view != null && view.IsMenuOpen)
-                {
-                    view.CloseMenu();
-                    return true;
-                }
-                if (minstrel.IsKeyboardModeActive)
-                {
-                    ReleaseAllHeldNotes(minstrel);
-                    minstrel.SetKeyboardMode(false);
-                    return true;
-                }
+                ReleaseAllHeldNotes(minstrel);
+                minstrel.SetKeyboardMode(false);
+                return true;
             }
 
             // Toggle Keyboard Play Mode [K]
             if (ctx.IsKeyPressed(InputKey.K))
             {
                 ReleaseAllHeldNotes(minstrel);
-                if (view != null && view.IsMenuOpen)
-                {
-                    view.CloseMenu();
-                }
                 minstrel.ToggleKeyboardMode();
                 return true;
             }

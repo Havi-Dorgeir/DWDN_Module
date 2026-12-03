@@ -2,14 +2,14 @@
   <Window>
     <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" DoNotAcceptNavigation="true" DoNotPassEventsToChildren="false">
       <Children>
-        <!-- Compact bottom-right Minstrel HUD bar (visible only while alive & holding lute) -->
-        <Widget Id="MinstrelHudStrip" SuggestedWidth="430" HeightSizePolicy="CoverChildren" HorizontalAlignment="Right" VerticalAlignment="Bottom" MarginRight="28" MarginBottom="140" IsVisible="@IsHudVisible" Sprite="panel_dent_9" Color="#0B0F17E8">
+        <!-- Compact bottom-right Minstrel HUD bar (visible only while alive and in instrument play mode) -->
+        <Widget Id="MinstrelHudStrip" WidthSizePolicy="Fixed" SuggestedWidth="430" HeightSizePolicy="Fixed" SuggestedHeight="76" ClipContents="true" HorizontalAlignment="Right" VerticalAlignment="Bottom" MarginRight="28" MarginBottom="140" IsVisible="@IsHudVisible">
           <Children>
-            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginLeft="14" MarginRight="14" MarginTop="10" MarginBottom="10" StackLayout.LayoutMethod="VerticalTopToBottom">
+            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="24" MarginRight="24" MarginTop="12" MarginBottom="12" StackLayout.LayoutMethod="VerticalTopToBottom">
               <Children>
-                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="MPLobby.Clan.Title.Text" Brush.FontSize="17" Brush.TextHorizontalAlignment="Left" Text="@StatusText" />
-                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="3" Brush="MPLobby.Clan.Paragraph.Text" Brush.FontSize="12" Brush.FontColor="#CBD5E1FF" Brush.TextHorizontalAlignment="Left" Text="@HintsText" />
-                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MarginTop="4" IsVisible="@HasError" Brush="MPLobby.Clan.Paragraph.Text" Brush.FontSize="12" Brush.FontColor="#F87171FF" Brush.TextHorizontalAlignment="Left" Text="@ErrorText" />
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="20" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="17" Brush.TextOutlineColor="#000000FF" Brush.TextOutlineAmount="1" Brush.TextHorizontalAlignment="Left" Text="@StatusText" />
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="15" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="12" Brush.TextOutlineColor="#000000FF" Brush.TextOutlineAmount="1" Brush.TextHorizontalAlignment="Left" Text="@HintsText" />
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="15" ClipContents="true" IsVisible="@HasError" Brush="Popup.Description.Text" Brush.FontSize="12" Brush.FontColor="#F87171FF" Brush.TextOutlineColor="#000000FF" Brush.TextOutlineAmount="1" Brush.TextHorizontalAlignment="Left" Text="@ErrorText" />
               </Children>
             </ListPanel>
           </Children>

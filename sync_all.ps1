@@ -174,6 +174,12 @@ if ($procs.Count -gt 0) {
     }
 }
 
+# Generate the custom playback clips from the local Native package.
+$luteClips = "AssetPackages\dwdn_lute_clips.tpac"
+& (Join-Path $masterDir "Tools\Build-LuteClips.ps1") `
+    -NativeClips (Join-Path $BannerlordDir "Modules\Native\AssetPackages\animation_clips.tpac") `
+    -OutputPath (Join-Path $masterDir $luteClips)
+
 # 2. Ensure target directories exist
 $targetDirs = @(
     "$serverDir\bin\Win64_Shipping_Client",
@@ -230,6 +236,19 @@ if (Test-Path $masterServerPdb) {
     Copy-Item $masterServerPdb "$serverBinDir\DWDN_Script.Server.pdb" -Force
 }
 
+foreach ($dest in @($serverDir, $serverDir2)) {
+    $packageDir = Join-Path $dest "DsAssetPackages"
+    New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
+    Copy-Item (Join-Path $masterDir $luteClips) $packageDir -Force
+
+    $linuxBin = Join-Path $dest "bin\Linux64_Shipping_Server"
+    New-Item -ItemType Directory -Force -Path $linuxBin | Out-Null
+    foreach ($extension in @("dll", "pdb")) {
+        $linuxArtifact = Join-Path $masterDir "bin\Linux64_Shipping_Server\DWDN_Script.Server.$extension"
+        if (Test-Path $linuxArtifact) { Copy-Item $linuxArtifact $linuxBin -Force }
+    }
+}
+
 # 4. Mirror scripts from Master DWDN_TRY to Server and optional banAiDir
 Write-Host "Mirroring scripts across modules..." -ForegroundColor Gray
 Copy-Item "$masterDir\ModuleData\scripts\*" "$serverDir\ModuleData\scripts\" -Recurse -Force
@@ -253,6 +272,18 @@ $xmlFiles = @(
     "weapon_descriptions.xml",
     "artillery_config.xml",
     "dwdn_loadouts.xml",
+    "project.mbproj",
+    "physics_materials.xml",
+    "collision_infos.xml",
+    "face_animations.xml",
+    "action_sets.xml",
+    "action_types.xml",
+    "combat_parameters.xml",
+    "native_parameters.xml",
+    "item_holsters.xml",
+    "skins.xml",
+    "item_usage_sets.xml",
+    "module_sounds.xml",
     "minstrel_playlist.xml"
 )
 foreach ($xml in $xmlFiles) {
@@ -274,6 +305,16 @@ if (Test-Path "$masterDir\ModuleData\Audio") {
     if ($useBanAiDir) {
         New-Item -ItemType Directory -Force -Path "$banAiDir\ModuleData\Audio" | Out-Null
         Copy-Item "$masterDir\ModuleData\Audio\*" "$banAiDir\ModuleData\Audio\" -Recurse -Force
+    }
+}
+
+# Mirror the instrument sound bank to both Dedicated Server modules.
+if (Test-Path -LiteralPath "$masterDir\ModuleSounds" -PathType Container) {
+    Write-Host "Mirroring ModuleSounds..." -ForegroundColor Gray
+    foreach ($moduleTargetRoot in @($serverDir, $serverDir2)) {
+        $soundTarget = Join-Path $moduleTargetRoot "ModuleSounds"
+        New-Item -ItemType Directory -Force -Path $soundTarget | Out-Null
+        Copy-Item "$masterDir\ModuleSounds\*" $soundTarget -Recurse -Force
     }
 }
 

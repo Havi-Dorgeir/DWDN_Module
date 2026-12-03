@@ -1,371 +1,395 @@
 #if !SERVER
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using TaleWorlds.Library;
 using DWDN_Script.Client.Audio;
 using DWDN_Script.Common.Behaviors;
-using DWDN_Script.Common.Minstrel;
 
 namespace DWDN_Script.Client.UI
 {
     public sealed class DWDN_MinstrelTrackItemVM : ViewModel
     {
         private readonly Action<DWDN_MinstrelTrackItemVM> _onSelect;
-        private string _title = "";
-        private string _subtitle = "";
-        private bool _isValid = true;
         private bool _isSelected;
-        private string _statusColor = "#F1F5F9FF";
 
         public int TrackIndex { get; }
-        public string Id { get; }
         public string FilePath { get; }
-        public bool IsCustom { get; }
+        public bool IsValid { get; }
+        public bool IsCustom => TrackIndex < 0;
 
-        public DWDN_MinstrelTrackItemVM(
-            int trackIndex,
-            string id,
-            string title,
-            string subtitle,
-            string filePath,
-            bool isCustom,
-            bool isValid,
-            Action<DWDN_MinstrelTrackItemVM> onSelect)
+        public DWDN_MinstrelTrackItemVM(int trackIndex, string filePath, string title, string subtitle,
+            bool isValid, Action<DWDN_MinstrelTrackItemVM> onSelect, bool isHornMode)
         {
             TrackIndex = trackIndex;
-            Id = id ?? "";
-            FilePath = filePath ?? "";
-            IsCustom = isCustom;
-            _title = title ?? id ?? "";
-            _subtitle = subtitle ?? "";
-            _isValid = isValid;
-            _statusColor = isValid ? "#F1F5F9FF" : "#F87171FF";
+            FilePath = filePath;
+            Title = DWDN_MinstrelCustomMidiCatalog.FormatMenuTitle(title, IsCustom);
+            DisplayTitle = DWDN_MinstrelVM.TruncateDisplayText(Title, isHornMode ? 42 : 72);
+            Subtitle = subtitle;
+            IsValid = isValid;
             _onSelect = onSelect;
         }
 
-        [DataSourceProperty]
-        public string Title
-        {
-            get => _title;
-            set { if (_title != value) { _title = value; OnPropertyChangedWithValue(value, nameof(Title)); } }
-        }
+        public string Title { get; }
 
         [DataSourceProperty]
-        public string Subtitle
-        {
-            get => _subtitle;
-            set { if (_subtitle != value) { _subtitle = value; OnPropertyChangedWithValue(value, nameof(Subtitle)); } }
-        }
+        public string DisplayTitle { get; }
 
         [DataSourceProperty]
-        public bool IsValid
-        {
-            get => _isValid;
-            set { if (_isValid != value) { _isValid = value; OnPropertyChangedWithValue(value, nameof(IsValid)); } }
-        }
+        public string Subtitle { get; }
 
         [DataSourceProperty]
         public bool IsSelected
         {
             get => _isSelected;
-            set { if (_isSelected != value) { _isSelected = value; OnPropertyChangedWithValue(value, nameof(IsSelected)); } }
+            set
+            {
+                if (_isSelected == value) return;
+                _isSelected = value;
+                OnPropertyChangedWithValue(value, nameof(IsSelected));
+            }
         }
 
-        [DataSourceProperty]
-        public string StatusColor
-        {
-            get => _statusColor;
-            set { if (_statusColor != value) { _statusColor = value; OnPropertyChangedWithValue(value, nameof(StatusColor)); } }
-        }
-
-        public void ExecuteSelect()
-        {
-            _onSelect?.Invoke(this);
-        }
+        public void ExecuteSelect() => _onSelect(this);
     }
 
-    /// <summary>
-    /// ViewModel for the compact Minstrel HUD strip and music-selection overlay menu.
-    /// </summary>
     public sealed class DWDN_MinstrelVM : ViewModel
     {
         private readonly DWDN_MinstrelView _view;
-
+        private readonly List<DWDN_MinstrelTrackItemVM> _tracks = new List<DWDN_MinstrelTrackItemVM>();
+        private DWDN_MinstrelTrackItemVM _selectedTrack;
+        private string _searchQuery = "";
+        private string _catalogError = "";
         private bool _isHudVisible;
-        private bool _isMenuOpen;
-        private bool _isKeyboardActive;
-        private bool _hasError;
-        private bool _hasNoCustomTracks = true;
-        private string _statusText = "Лютня готова";
-        private string _hintsText = "[P] Играть/Стоп  [O] След.  [L] Меню  [K] Клавиатура";
+        private bool _isHornMode;
+        private string _statusText = "";
+        private string _hintsText = "";
         private string _errorText = "";
-        private string _customFolderHint = "";
-        private string _keyboardButtonText = "Режим клавиатуры: ВЫКЛ [K]";
-        private string _octaveText = "Октава: 0 (C3 - C5)";
-
-        private MBBindingList<DWDN_MinstrelTrackItemVM> _builtinTracks = new MBBindingList<DWDN_MinstrelTrackItemVM>();
-        private MBBindingList<DWDN_MinstrelTrackItemVM> _customTracks = new MBBindingList<DWDN_MinstrelTrackItemVM>();
+        private bool _hasError;
+        private string _pauseButtonText = "Пауза";
+        private string _currentTrackDisplay = "—";
+        private string _playbackTimeDisplay = "00:00 / 00:00";
+        private bool _canPlaySelected;
+        private bool _canPause;
 
         public DWDN_MinstrelVM(DWDN_MinstrelView view)
         {
             _view = view;
-            string docsDir = DWDN_MinstrelCustomMidiCatalog.GetDocumentsMidiDirectory();
-            _customFolderHint = string.IsNullOrEmpty(docsDir)
-                ? "Папка: ModuleData\\Audio\\CustomMidi\\"
-                : "Папка: Documents\\Mount and Blade II Bannerlord\\DWDN_Midi\\";
         }
 
         [DataSourceProperty]
         public bool IsHudVisible
         {
             get => _isHudVisible;
-            set { if (_isHudVisible != value) { _isHudVisible = value; OnPropertyChangedWithValue(value, nameof(IsHudVisible)); } }
+            private set
+            {
+                if (_isHudVisible == value) return;
+                _isHudVisible = value;
+                OnPropertyChangedWithValue(value, nameof(IsHudVisible));
+            }
         }
 
         [DataSourceProperty]
-        public bool IsMenuOpen
+        public bool IsHornMode
         {
-            get => _isMenuOpen;
-            set { if (_isMenuOpen != value) { _isMenuOpen = value; OnPropertyChangedWithValue(value, nameof(IsMenuOpen)); } }
-        }
-
-        [DataSourceProperty]
-        public bool IsKeyboardActive
-        {
-            get => _isKeyboardActive;
-            set { if (_isKeyboardActive != value) { _isKeyboardActive = value; OnPropertyChangedWithValue(value, nameof(IsKeyboardActive)); } }
-        }
-
-        [DataSourceProperty]
-        public bool HasError
-        {
-            get => _hasError;
-            set { if (_hasError != value) { _hasError = value; OnPropertyChangedWithValue(value, nameof(HasError)); } }
-        }
-
-        [DataSourceProperty]
-        public bool HasNoCustomTracks
-        {
-            get => _hasNoCustomTracks;
-            set { if (_hasNoCustomTracks != value) { _hasNoCustomTracks = value; OnPropertyChangedWithValue(value, nameof(HasNoCustomTracks)); } }
+            get => _isHornMode;
+            private set
+            {
+                if (_isHornMode == value) return;
+                _isHornMode = value;
+                OnPropertyChangedWithValue(value, nameof(IsHornMode));
+                OnPropertyChangedWithValue(IsLuteMode, nameof(IsLuteMode));
+                OnPropertyChangedWithValue(MenuTitle, nameof(MenuTitle));
+            }
         }
 
         [DataSourceProperty]
         public string StatusText
         {
             get => _statusText;
-            set { if (_statusText != value) { _statusText = value; OnPropertyChangedWithValue(value, nameof(StatusText)); } }
+            private set
+            {
+                if (_statusText == value) return;
+                _statusText = value;
+                OnPropertyChangedWithValue(value, nameof(StatusText));
+            }
         }
 
         [DataSourceProperty]
         public string HintsText
         {
             get => _hintsText;
-            set { if (_hintsText != value) { _hintsText = value; OnPropertyChangedWithValue(value, nameof(HintsText)); } }
+            private set
+            {
+                if (_hintsText == value) return;
+                _hintsText = value;
+                OnPropertyChangedWithValue(value, nameof(HintsText));
+            }
         }
 
         [DataSourceProperty]
         public string ErrorText
         {
             get => _errorText;
-            set { if (_errorText != value) { _errorText = value; OnPropertyChangedWithValue(value, nameof(ErrorText)); } }
-        }
-
-        [DataSourceProperty]
-        public string CustomFolderHint
-        {
-            get => _customFolderHint;
-            set { if (_customFolderHint != value) { _customFolderHint = value; OnPropertyChangedWithValue(value, nameof(CustomFolderHint)); } }
-        }
-
-        [DataSourceProperty]
-        public string KeyboardButtonText
-        {
-            get => _keyboardButtonText;
-            set { if (_keyboardButtonText != value) { _keyboardButtonText = value; OnPropertyChangedWithValue(value, nameof(KeyboardButtonText)); } }
-        }
-
-        [DataSourceProperty]
-        public string OctaveText
-        {
-            get => _octaveText;
-            set { if (_octaveText != value) { _octaveText = value; OnPropertyChangedWithValue(value, nameof(OctaveText)); } }
-        }
-
-        [DataSourceProperty]
-        public MBBindingList<DWDN_MinstrelTrackItemVM> BuiltinTracks
-        {
-            get => _builtinTracks;
-            set { if (_builtinTracks != value) { _builtinTracks = value; OnPropertyChangedWithValue(value, nameof(BuiltinTracks)); } }
-        }
-
-        [DataSourceProperty]
-        public MBBindingList<DWDN_MinstrelTrackItemVM> CustomTracks
-        {
-            get => _customTracks;
-            set { if (_customTracks != value) { _customTracks = value; OnPropertyChangedWithValue(value, nameof(CustomTracks)); } }
-        }
-
-        public void RefreshFromBehavior(DWDN_MinstrelBehavior behavior, bool isMenuOpen)
-        {
-            if (behavior == null || !behavior.IsLocalPlayerHoldingLute)
+            private set
             {
-                IsHudVisible = false;
-                IsMenuOpen = false;
-                IsKeyboardActive = false;
-                HasError = false;
-                ErrorText = "";
-                return;
+                if (_errorText == value) return;
+                _errorText = value;
+                OnPropertyChangedWithValue(value, nameof(ErrorText));
             }
-
-            IsHudVisible = true;
-            IsMenuOpen = isMenuOpen;
-            IsKeyboardActive = behavior.IsKeyboardModeActive;
-            StatusText = behavior.GetLocalStatusLabel();
-
-            string err = behavior.LastStatusError ?? "";
-            ErrorText = err;
-            HasError = !string.IsNullOrEmpty(err);
-
-            if (behavior.IsKeyboardModeActive)
-            {
-                HintsText = "[Z..M / Q..I] Ноты   [ [ / ] ] Октава   [K / Esc] Выход";
-                KeyboardButtonText = "Режим клавиатуры: ВКЛ [K]";
-            }
-            else
-            {
-                HintsText = "[P] Играть/Стоп   [O] След.   [L] Меню   [K] Клавиатура";
-                KeyboardButtonText = "Режим клавиатуры: ВЫКЛ [K]";
-            }
-
-            OctaveText = string.Format("Октава: {0:+#;-#;0} ({1})",
-                behavior.OctaveShift,
-                DWDN_MinstrelKeyboardMap.FormatOctaveRange(behavior.OctaveShift));
         }
 
-        public void RebuildTrackLists(DWDN_MinstrelBehavior behavior, bool ensureDocsFolder)
+        [DataSourceProperty]
+        public bool HasError
         {
-            BuiltinTracks.Clear();
-            CustomTracks.Clear();
+            get => _hasError;
+            private set
+            {
+                if (_hasError == value) return;
+                _hasError = value;
+                OnPropertyChangedWithValue(value, nameof(HasError));
+            }
+        }
 
-            if (behavior == null) return;
+        [DataSourceProperty]
+        public string PauseButtonText
+        {
+            get => _pauseButtonText;
+            private set
+            {
+                if (_pauseButtonText == value) return;
+                _pauseButtonText = value;
+                OnPropertyChangedWithValue(value, nameof(PauseButtonText));
+            }
+        }
 
-            IReadOnlyList<DWDN_MinstrelTrackInfo> builtin = behavior.GetBuiltinTracks();
+        [DataSourceProperty]
+        public string CurrentTrackDisplay
+        {
+            get => _currentTrackDisplay;
+            private set
+            {
+                if (_currentTrackDisplay == value) return;
+                _currentTrackDisplay = value;
+                OnPropertyChangedWithValue(value, nameof(CurrentTrackDisplay));
+            }
+        }
+
+        [DataSourceProperty]
+        public string PlaybackTimeDisplay
+        {
+            get => _playbackTimeDisplay;
+            private set
+            {
+                if (_playbackTimeDisplay == value) return;
+                _playbackTimeDisplay = value;
+                OnPropertyChangedWithValue(value, nameof(PlaybackTimeDisplay));
+            }
+        }
+
+        [DataSourceProperty]
+        public bool CanPlaySelected
+        {
+            get => _canPlaySelected;
+            private set
+            {
+                if (_canPlaySelected == value) return;
+                _canPlaySelected = value;
+                OnPropertyChangedWithValue(value, nameof(CanPlaySelected));
+            }
+        }
+
+        [DataSourceProperty]
+        public bool CanPause
+        {
+            get => _canPause;
+            private set
+            {
+                if (_canPause == value) return;
+                _canPause = value;
+                OnPropertyChangedWithValue(value, nameof(CanPause));
+            }
+        }
+
+        [DataSourceProperty]
+        public bool IsLuteMode => !IsHornMode;
+
+        [DataSourceProperty]
+        public string MenuTitle => IsHornMode ? "Боевой горн" : "Лютня";
+
+        [DataSourceProperty]
+        public MBBindingList<DWDN_MinstrelTrackItemVM> FilteredTracks { get; } =
+            new MBBindingList<DWDN_MinstrelTrackItemVM>();
+
+        [DataSourceProperty]
+        public string SearchQuery
+        {
+            get => _searchQuery;
+            set
+            {
+                value = value ?? string.Empty;
+                if (_searchQuery == value) return;
+                _searchQuery = value;
+                OnPropertyChangedWithValue(value, nameof(SearchQuery));
+                ApplyTrackFilter();
+            }
+        }
+
+        public void RefreshFromBehavior(DWDN_MinstrelBehavior behavior)
+        {
+            IsHudVisible = behavior?.IsLocalPlayerInInstrumentPlayMode == true;
+            if (!IsHudVisible) return;
+
+            IsHornMode = behavior.ActiveLocalInstrumentProfile?.UsesCompactHornMenu == true;
+            StatusText = TruncateDisplayText(behavior.GetLocalStatusLabel(), 40);
+            HintsText = IsHornMode
+                ? "[RMB] Signals   [P] Play/Stop   [O] Next"
+                : behavior.IsKeyboardModeActive
+                    ? "[Z..M / Q..I] Notes   [ [ / ] ] Octave   [K / Esc] Exit   [RMB] Menu"
+                    : "[RMB / L] Menu   [P] Play/Stop   [O] Next   [K] Keyboard";
+
+            ErrorText = string.IsNullOrEmpty(behavior.LastStatusError) ? _catalogError : behavior.LastStatusError;
+            HasError = !string.IsNullOrEmpty(ErrorText);
+            PauseButtonText = behavior.IsLocalPaused ? "Продолжить" : "Пауза";
+            CanPause = behavior.LocalTrackDurationSeconds > 0;
+            CurrentTrackDisplay = CanPause ? TruncateDisplayText(behavior.LocalTrackTitle, IsHornMode ? 26 : 58) : "—";
+            PlaybackTimeDisplay = $"{FormatTime(behavior.LocalElapsedSeconds)} / {FormatTime(behavior.LocalTrackDurationSeconds)}";
+        }
+
+        public void RebuildTrackLists(DWDN_MinstrelBehavior behavior)
+        {
+            IsHornMode = behavior.ActiveLocalInstrumentProfile?.UsesCompactHornMenu == true;
+            string selectedPath = _selectedTrack?.FilePath;
+            _tracks.Clear();
+            _catalogError = string.Empty;
+
+            var builtin = behavior.GetBuiltinTracks();
             for (int i = 0; i < builtin.Count; i++)
             {
-                DWDN_MinstrelTrackInfo t = builtin[i];
-                int durSec = t.Song != null ? (int)Math.Round(t.Song.DurationSeconds) : 0;
-                string sub = string.Format("GM {0}  •  {1}:{2:00}", t.Program, durSec / 60, durSec % 60);
-                BuiltinTracks.Add(new DWDN_MinstrelTrackItemVM(
-                    i,
-                    t.Id,
-                    string.Format("{0}. {1}", i + 1, t.Title),
-                    sub,
-                    t.FullPath,
-                    isCustom: false,
-                    isValid: true,
-                    onSelect: OnTrackItemClicked));
+                var track = builtin[i];
+                _tracks.Add(new DWDN_MinstrelTrackItemVM(i, track.FilePath, track.Title,
+                    FormatTime(track.DurationSeconds), true, SelectAndPlayTrack, IsHornMode));
             }
 
-            string moduleRoot = behavior.GetAudioModuleRoot();
-            List<DWDN_CustomMidiEntry> custom = DWDN_MinstrelCustomMidiCatalog.ScanDefaultDirectories(
-                moduleRoot,
-                ensureDocumentsFolder: ensureDocsFolder);
-
-            for (int i = 0; i < custom.Count; i++)
+            if (IsLuteMode)
             {
-                DWDN_CustomMidiEntry c = custom[i];
-                string sub;
-                if (c.IsValid)
+                string directory = DWDN_MinstrelCustomMidiCatalog.GetDocumentsMidiDirectory();
+                try
                 {
-                    int durSec = (int)Math.Round(c.DurationSeconds);
-                    sub = string.Format("{0}  •  {1}:{2:00}", c.SourceLabel, durSec / 60, durSec % 60);
-                }
-                else
-                {
-                    sub = string.Format("{0}  •  [Повреждён] {1}", c.SourceLabel, c.ErrorMessage);
-                }
+                    if (string.IsNullOrEmpty(directory))
+                        throw new IOException("The Documents folder is unavailable.");
 
-                CustomTracks.Add(new DWDN_MinstrelTrackItemVM(
-                    -1,
-                    c.Id,
-                    c.IsValid ? c.Title : ("[!] " + c.Title),
-                    sub,
-                    c.FilePath,
-                    isCustom: true,
-                    isValid: c.IsValid,
-                    onSelect: OnTrackItemClicked));
+                    Directory.CreateDirectory(directory);
+                    var directories = new[] { new KeyValuePair<string, string>(directory, "Documents") };
+                    foreach (var track in DWDN_MinstrelCustomMidiCatalog.ScanDirectories(directories))
+                    {
+                        _tracks.Add(new DWDN_MinstrelTrackItemVM(-1, track.FilePath, track.Title,
+                            track.IsValid ? FormatTime(track.DurationSeconds) : track.ErrorMessage,
+                            track.IsValid, SelectAndPlayTrack, IsHornMode));
+                    }
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    _catalogError = "Could not read the custom MIDI folder: " + ex.Message;
+                }
             }
 
-            HasNoCustomTracks = CustomTracks.Count == 0;
+            SelectTrack(_tracks.Find(track => string.Equals(track.FilePath, selectedPath, StringComparison.OrdinalIgnoreCase)));
+            ApplyTrackFilter();
         }
 
-        private void OnTrackItemClicked(DWDN_MinstrelTrackItemVM item)
+        private void ApplyTrackFilter()
         {
-            if (item == null) return;
-            DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
-            if (behavior == null) return;
+            FilteredTracks.Clear();
+            DWDN_MinstrelTrackItemVM firstPlayable = null;
 
-            if (item.IsCustom)
+            foreach (var track in _tracks)
             {
-                behavior.PlayCustomMidiFile(item.FilePath);
+                if (!DWDN_MinstrelCustomMidiCatalog.MatchesMenuSearch(track.Title, SearchQuery))
+                    continue;
+
+                FilteredTracks.Add(track);
+                if (firstPlayable == null && track.IsValid)
+                    firstPlayable = track;
             }
+
+            if (_selectedTrack == null || !FilteredTracks.Contains(_selectedTrack))
+                SelectTrack(firstPlayable);
+        }
+
+        private void SelectAndPlayTrack(DWDN_MinstrelTrackItemVM track)
+        {
+            SelectTrack(track);
+            ExecutePlaySelected();
+        }
+
+        private void SelectTrack(DWDN_MinstrelTrackItemVM track)
+        {
+            if (_selectedTrack != null) _selectedTrack.IsSelected = false;
+            _selectedTrack = track;
+            if (track != null) track.IsSelected = true;
+            CanPlaySelected = track?.IsValid == true;
+        }
+
+        internal static string TruncateDisplayText(string text, int maxLength)
+        {
+            string singleLine = (text ?? string.Empty).Replace('\r', ' ').Replace('\n', ' ')
+                .Replace('\u0085', ' ').Replace('\u2028', ' ').Replace('\u2029', ' ');
+            if (singleLine.Length <= maxLength)
+                return singleLine;
+
+            int[] elements = StringInfo.ParseCombiningCharacters(singleLine);
+            return elements.Length <= maxLength
+                ? singleLine
+                : singleLine.Substring(0, elements[maxLength - 1]).TrimEnd() + "…";
+        }
+
+        private static string FormatTime(double seconds)
+        {
+            int wholeSeconds = (int)Math.Max(0, seconds);
+            return $"{wholeSeconds / 60:00}:{wholeSeconds % 60:00}";
+        }
+
+        public void ExecutePlaySelected()
+        {
+            var behavior = DWDN_MinstrelBehavior.Instance;
+            if (behavior?.IsLocalPlayerInInstrumentPlayMode != true || _selectedTrack?.IsValid != true)
+                return;
+
+            if (_selectedTrack.IsCustom)
+                behavior.PlayCustomMidiFile(_selectedTrack.FilePath);
             else
-            {
-                behavior.PlayBuiltinTrackByIndex(item.TrackIndex);
-            }
+                behavior.PlayBuiltinTrackByIndex(_selectedTrack.TrackIndex);
 
-            RefreshFromBehavior(behavior, IsMenuOpen);
+            RefreshFromBehavior(behavior);
         }
 
-        public void ExecuteCloseMenu()
+        public void ExecuteTogglePause()
         {
-            _view?.CloseMenu();
+            var behavior = DWDN_MinstrelBehavior.Instance;
+            behavior?.TogglePauseLocal();
+            RefreshFromBehavior(behavior);
         }
 
         public void ExecuteStop()
         {
-            DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
+            var behavior = DWDN_MinstrelBehavior.Instance;
             behavior?.StopLocalPlayback();
-            RefreshFromBehavior(behavior, IsMenuOpen);
+            RefreshFromBehavior(behavior);
         }
 
-        public void ExecuteToggleKeyboardMode()
+        public void ExecuteRefreshCustom()
         {
-            DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
-            if (behavior == null) return;
-
-            bool enable = !behavior.IsKeyboardModeActive;
-            behavior.SetKeyboardMode(enable);
-            if (enable)
-            {
-                _view?.CloseMenu();
-            }
-            RefreshFromBehavior(behavior, IsMenuOpen);
-        }
-
-        public void ExecuteRefreshCustomMidi()
-        {
-            DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
-            if (behavior == null) return;
+            var behavior = DWDN_MinstrelBehavior.Instance;
+            if (behavior?.ActiveLocalInstrumentProfile?.UsesCompactHornMenu != false) return;
             behavior.ClearStatusError();
-            RebuildTrackLists(behavior, ensureDocsFolder: true);
-            RefreshFromBehavior(behavior, IsMenuOpen);
+            RebuildTrackLists(behavior);
+            RefreshFromBehavior(behavior);
         }
 
-        public void ExecuteOctaveDown()
-        {
-            DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
-            behavior?.ShiftOctave(-1);
-            RefreshFromBehavior(behavior, IsMenuOpen);
-        }
-
-        public void ExecuteOctaveUp()
-        {
-            DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
-            behavior?.ShiftOctave(1);
-            RefreshFromBehavior(behavior, IsMenuOpen);
-        }
+        public void ExecuteClearSearch() => SearchQuery = string.Empty;
+        public void ExecuteClose() => _view.CloseMenu();
     }
 }
 #endif

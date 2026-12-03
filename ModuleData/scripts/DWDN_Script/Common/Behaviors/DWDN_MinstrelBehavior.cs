@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using BuiltinPlaylist = DWDN_Script.Common.Minstrel.DWDN_MinstrelPlaylist;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
@@ -8,17 +10,11 @@ using DWDN_Script.Common.Network;
 #if !SERVER
 using DWDN_Script.Client.Audio;
 using DWDN_Script.Client.Behaviors;
+using BuiltinTrackInfo = DWDN_Script.Common.Minstrel.DWDN_MinstrelTrackInfo;
 #endif
 
 namespace DWDN_Script.Common.Behaviors
 {
-    /// <summary>
-    /// Shared client-server MissionBehavior for the Minstrel class:
-    /// - Zero combat buffs (never modifies AgentDrivenProperties or conflicts with DWDN_BannerAuraBehavior).
-    /// - Enforces lute-in-hand & alive validity; stops music and animation immediately on weapon switch or death.
-    /// - Server-side 24 notes/sec rate-limiter and 35m proximity filtering (supports offline/local host missions too).
-    /// - Client-side (#if !SERVER) direct upper-body lute animation via Agent.SetActionChannel(1, ...).
-    /// </summary>
     public class DWDN_MinstrelBehavior : MissionBehavior
     {
         public override MissionBehaviorType BehaviorType => MissionBehaviorType.Other;
@@ -32,9 +28,19 @@ namespace DWDN_Script.Common.Behaviors
             public int TrackIndex;
             public string TrackId = string.Empty;
             public int Program = DWDN_MinstrelConstants.DefaultLuteProgram;
-            public float StartMissionTime;
+            public DWDN_InstrumentProfile Profile;
+            public double TrackDurationSeconds;
+            public double AccumulatedPlaySeconds;
+            public double LastResumeMissionTime;
+            public bool IsPaused;
+
+            public double ElapsedAt(double now) => DWDN_MinstrelLogic.ComputeElapsedSeconds(
+                AccumulatedPlaySeconds, LastResumeMissionTime, now, IsPaused);
             public readonly DWDN_MinstrelRateLimiter RateLimiter = new DWDN_MinstrelRateLimiter();
-            public readonly HashSet<int> SyncedPeerIndices = new HashSet<int>();
+#if !SERVER
+            public bool HostSynced;
+#endif
+            public readonly HashSet<NetworkCommunicator> SyncedPeers = new HashSet<NetworkCommunicator>();
         }
 
 #if !SERVER
@@ -46,33 +52,50 @@ namespace DWDN_Script.Common.Behaviors
             public string TrackId = string.Empty;
             public int Program = DWDN_MinstrelConstants.DefaultLuteProgram;
             public string CustomTitle = string.Empty;
-            public float LastActivityTime;
+            public DWDN_InstrumentProfile Profile;
+            public double DurationSeconds;
+            public double AccumulatedSeconds;
+            public double LastResumeTime;
+            public bool IsPaused;
+            public double LastNoteDue;
+            public Agent PosedAgent;
+            public readonly Queue<(double Due, DWDN_MinstrelNoteEvent Note)> PendingNotes =
+                new Queue<(double, DWDN_MinstrelNoteEvent)>();
+
+            public double ElapsedAt(double now) => DWDN_MinstrelLogic.ComputeElapsedSeconds(
+                AccumulatedSeconds, LastResumeTime, now, IsPaused);
         }
 #endif
 
+        private const string DamageStopTrackId = "damage";
+        private readonly HashSet<Agent> _healthTrackedAgents = new HashSet<Agent>();
         private readonly Dictionary<int, ServerMinstrelState> _serverStates = new Dictionary<int, ServerMinstrelState>();
         private readonly List<int> _staleAgentIds = new List<int>(8);
         private readonly List<DWDN_MinstrelNoteEvent> _acceptedNotesScratch = new List<DWDN_MinstrelNoteEvent>(DWDN_MinstrelConstants.MaxNotesPerBatch);
+        private readonly List<int> _completedAgentIds = new List<int>();
+        private string _moduleRoot;
+        private BuiltinPlaylist _playlist;
+        private BuiltinPlaylist Playlist =>
+            _playlist ?? (_playlist = BuiltinPlaylist.LoadFromModuleRoot(
+                _moduleRoot ?? (_moduleRoot = ResolveModuleRoot())));
         private float _proximitySyncTimer;
         private bool _handlersRegistered;
 
 #if !SERVER
-        private static readonly string[] LuteActionNames = new[]
-        {
-            "act_play_oud_stand",
-            "act_play_guitar_play_loop",
-            "act_play_guitar_play",
-            "act_play_guitar_idle"
-        };
-        private static ActionIndexCache[] _cachedLuteActions;
-
         private readonly Dictionary<int, ClientMinstrelState> _clientStates = new Dictionary<int, ClientMinstrelState>();
-        private readonly HashSet<int> _animatedAgentIndices = new HashSet<int>();
+        private readonly Dictionary<Agent, DWDN_LuteVisualController> _clientLutes = new Dictionary<Agent, DWDN_LuteVisualController>();
+        private readonly Dictionary<Agent, DWDN_HornVisualController> _clientHorns = new Dictionary<Agent, DWDN_HornVisualController>();
+        private readonly HashSet<Agent> _clientVisualAgents = new HashSet<Agent>();
+        private readonly List<Agent> _missingClientVisualAgents = new List<Agent>();
         private readonly DWDN_MinstrelNoteBatcher _outgoingBatcher = new DWDN_MinstrelNoteBatcher();
         private readonly List<DWDN_MinstrelNoteEvent> _outgoingBatchScratch = new List<DWDN_MinstrelNoteEvent>(DWDN_MinstrelConstants.MaxNotesPerBatch);
 
-        private DWDN_MinstrelAudioBehavior _audioBehavior;
-        private bool _audioEventsSubscribed;
+        private const double StreamNoteBufferSeconds = 0.5;
+        private DWDN_Instrument3DSoundPlayer _soundPlayer;
+        private DWDN_Instrument3DSoundPlayer SoundPlayer =>
+            _soundPlayer ?? (_soundPlayer = new DWDN_Instrument3DSoundPlayer());
+        private readonly List<DWDN_MinstrelNoteEvent> _dueNotes = new List<DWDN_MinstrelNoteEvent>();
+        private readonly List<DWDN_SelectedNote> _selectedNotes = new List<DWDN_SelectedNote>();
 
         // Local player state exposed to UI/Input
         private int _selectedBuiltinTrackIndex;
@@ -110,9 +133,6 @@ namespace DWDN_Script.Common.Behaviors
             base.AfterStart();
             Instance = this;
             RegisterNetworkHandlers();
-#if !SERVER
-            EnsureAudioBehaviorHooked();
-#endif
         }
 
         public override void OnClearScene()
@@ -135,6 +155,13 @@ namespace DWDN_Script.Common.Behaviors
             ResetState();
             if (Instance == this) Instance = null;
             base.OnRemoveBehavior();
+        }
+
+        public override void OnAgentBuild(Agent agent, Banner banner)
+        {
+            base.OnAgentBuild(agent, banner);
+            if (agent != null && agent.IsHuman && _healthTrackedAgents.Add(agent))
+                agent.OnAgentHealthChanged += OnMinstrelHealthChanged;
         }
 
         public override void OnEarlyAgentRemoved(Agent affectedAgent, Agent affectorAgent, AgentState agentState, KillingBlow blow)
@@ -164,16 +191,89 @@ namespace DWDN_Script.Common.Behaviors
             }
         }
 
+        public override void OnScoreHit(Agent affectedAgent, Agent affectorAgent, WeaponComponentData attackerWeapon,
+            bool isBlocked, bool isSiegeEngineHit, in Blow blow, in AttackCollisionData collisionData,
+            float damagedHp, float hitDistance, float shotDifficulty)
+        {
+            base.OnScoreHit(affectedAgent, affectorAgent, attackerWeapon, isBlocked, isSiegeEngineHit,
+                in blow, in collisionData, damagedHp, hitDistance, shotDifficulty);
+            if (damagedHp > 0f)
+                InterruptPlaybackForDamage(affectedAgent);
+        }
+
+        private void OnMinstrelHealthChanged(Agent agent, float oldHealth, float newHealth)
+        {
+            if (newHealth < oldHealth)
+                InterruptPlaybackForDamage(agent);
+        }
+
+        private void InterruptPlaybackForDamage(Agent agent)
+        {
+            if (agent == null)
+                return;
+
+            if (GameNetwork.IsServer || !GameNetwork.IsMultiplayer)
+                StopServerAgent(agent.Index, broadcastToSyncedPeers: GameNetwork.IsServer, damagedAgent: agent);
+
+#if !SERVER
+            if (!GameNetwork.IsDedicatedServer)
+                InterruptClientPlayback(agent.Index, agent);
+#endif
+        }
+
+#if !SERVER
+        private void InterruptClientPlayback(int agentIndex, Agent agent)
+        {
+            if (Agent.Main?.Index == agentIndex)
+                ClearLocalPlaybackState();
+            StopClientAgentAudio(agentIndex);
+            InterruptClientLute(agent);
+            UpdateClientHorn(agent, interrupted: true);
+        }
+
+        private void InterruptClientLute(Agent agent)
+        {
+            if (agent == null || !_clientLutes.TryGetValue(agent, out var lute))
+                return;
+
+            if (!agent.IsActive() || agent.Health <= 0f ||
+                agent.GetPrimaryWieldedItemIndex() != lute.Slot)
+            {
+                RemoveClientLute(agent);
+                return;
+            }
+
+            var weapon = agent.WieldedWeapon;
+            if (weapon.IsEmpty || weapon.Item?.StringId != DWDN_MinstrelConstants.LuteItemId)
+                RemoveClientLute(agent);
+            else
+                lute.Interrupt(weapon.CurrentUsageIndex);
+        }
+#endif
+
         private void ResetState()
         {
+            foreach (var agent in _healthTrackedAgents)
+                agent.OnAgentHealthChanged -= OnMinstrelHealthChanged;
+            _healthTrackedAgents.Clear();
             _serverStates.Clear();
             _staleAgentIds.Clear();
             _proximitySyncTimer = 0f;
 
 #if !SERVER
-            UnhookAudioBehavior();
+            _soundPlayer?.StopAll();
+            _soundPlayer = null;
+            foreach (var state in _clientStates.Values)
+                ClearClientPose(state);
             _clientStates.Clear();
-            _animatedAgentIndices.Clear();
+            foreach (var lute in _clientLutes.Values)
+                lute.Reset();
+            _clientLutes.Clear();
+            foreach (var horn in _clientHorns.Values)
+                horn.Reset();
+            _clientHorns.Clear();
+            _clientVisualAgents.Clear();
+            _missingClientVisualAgents.Clear();
             _outgoingBatcher.Clear();
             _keyboardModeActive = false;
             _lastStatusError = string.Empty;
@@ -184,6 +284,8 @@ namespace DWDN_Script.Common.Behaviors
         private void HandleAgentStoppedOrRemoved(Agent agent)
         {
             if (agent == null) return;
+            if (_healthTrackedAgents.Remove(agent))
+                agent.OnAgentHealthChanged -= OnMinstrelHealthChanged;
             int idx = agent.Index;
 
             if (GameNetwork.IsServer || !GameNetwork.IsMultiplayer)
@@ -197,58 +299,66 @@ namespace DWDN_Script.Common.Behaviors
 #if !SERVER
             if (!GameNetwork.IsDedicatedServer)
             {
+                RemoveClientLute(agent);
+                RemoveClientHorn(agent);
                 if (agent == Agent.Main)
                 {
                     _keyboardModeActive = false;
                     _outgoingBatcher.Clear();
                 }
-                StopClientAgentVisualAndAudio(agent, idx);
+                StopClientAgentAudio(idx);
             }
 #endif
         }
 
         public static bool IsAgentValidToPlay(Agent agent)
         {
-            if (agent == null || !agent.IsActive() || !agent.IsHuman)
-            {
-                return false;
-            }
-            if (agent.Health <= 0f || agent.State != AgentState.Active)
-            {
-                return false;
-            }
-
-            string primaryId = GetWieldedItemId(agent, agent.GetPrimaryWieldedItemIndex());
-            string offhandId = GetWieldedItemId(agent, agent.GetOffhandWieldedItemIndex());
-            bool usingOtherObj = agent.CurrentlyUsedGameObject != null;
-
-            return DWDN_MinstrelStateValidator.CanPlayLute(
-                isAlive: true,
-                isHuman: true,
-                primaryItemId: primaryId,
-                offhandItemId: offhandId,
-                isUsingOtherObject: usingOtherObj);
+            return TryGetInstrumentProfile(agent, false, out _);
         }
 
-        private static string GetWieldedItemId(Agent agent, EquipmentIndex slot)
+        public static bool TryGetActiveInstrumentInPlayMode(Agent agent, out DWDN_InstrumentProfile profile)
         {
-            if (agent == null || agent.Equipment == null || slot == EquipmentIndex.None)
-            {
-                return string.Empty;
-            }
+            return TryGetInstrumentProfile(agent, true, out profile);
+        }
 
-            try
+        private static bool TryGetInstrumentProfile(Agent agent, bool requirePlayMode, out DWDN_InstrumentProfile profile)
+        {
+            profile = null;
+            return CanUseInstrument(agent) &&
+                (TryGetWieldedProfile(agent, agent.GetPrimaryWieldedItemIndex(), requirePlayMode, out profile) ||
+                 TryGetWieldedProfile(agent, agent.GetOffhandWieldedItemIndex(), requirePlayMode, out profile));
+        }
+
+        public static bool IsLuteInInstrumentMode(Agent agent) => TryGetActiveInstrumentInPlayMode(agent, out _);
+
+        private static bool CanUseInstrument(Agent agent)
+        {
+            return agent != null && agent.IsActive() && agent.IsHuman && agent.Health > 0f &&
+                agent.State == AgentState.Active && agent.CurrentlyUsedGameObject == null;
+        }
+
+        private static bool TryGetWieldedProfile(Agent agent, EquipmentIndex slot, bool requirePlayMode,
+            out DWDN_InstrumentProfile profile)
+        {
+            profile = null;
+            if (slot == EquipmentIndex.None || agent.Equipment == null)
+                return false;
+
+            MissionWeapon weapon = agent.Equipment[slot];
+            return !weapon.IsEmpty && (!requirePlayMode || weapon.CurrentUsageIndex == 1) &&
+                DWDN_InstrumentProfiles.TryGetByItemId(weapon.Item?.StringId, out profile);
+        }
+
+        private static string ResolveModuleRoot()
+        {
+            var directory = new DirectoryInfo(Path.GetDirectoryName(typeof(DWDN_MinstrelBehavior).Assembly.Location));
+            while (directory != null)
             {
-                MissionWeapon weapon = agent.Equipment[slot];
-                if (!weapon.IsEmpty && weapon.Item != null)
-                {
-                    return weapon.Item.StringId ?? string.Empty;
-                }
+                if (File.Exists(Path.Combine(directory.FullName, "SubModule.xml")))
+                    return directory.FullName;
+                directory = directory.Parent;
             }
-            catch
-            {
-            }
-            return string.Empty;
+            return Path.Combine(SubModule.GetGameBasePath(), "Modules", "DWDN_TRY");
         }
 
         public override void OnMissionTick(float dt)
@@ -270,8 +380,8 @@ namespace DWDN_Script.Common.Behaviors
 #if !SERVER
             if (!GameNetwork.IsDedicatedServer)
             {
-                EnsureAudioBehaviorHooked();
-                TickClientLocalAndAnimations();
+                TickClientPlayback(dt);
+                TickClientInstrumentVisuals();
             }
 #endif
         }
@@ -322,286 +432,252 @@ namespace DWDN_Script.Common.Behaviors
         }
 
         // =========================================================================
-        // SERVER LOGIC (RATE-LIMITER + 35M RADIUS SYNC)
+        // SERVER LOGIC
         // =========================================================================
 
         private bool HandleClientTrackRequest(NetworkCommunicator peer, RequestMinstrelTrackMessage msg)
         {
-            if (peer == null || msg == null) return true;
-            if (Mission == null || Mission.CurrentState != Mission.State.Continuing) return true;
+            if (peer != null && msg != null && Mission?.CurrentState == Mission.State.Continuing)
+            {
+                Agent agent = peer.ControlledAgent;
+                if (agent != null && !ApplyTrackRequest(agent, msg, peer))
+                    SendTrackToPeer(peer, CreateStopMessage(agent.Index));
+            }
+            return true;
+        }
 
-            Agent agent = peer.ControlledAgent;
-            DWDN_MinstrelPlayMode mode = msg.PlayMode <= (byte)DWDN_MinstrelPlayMode.Keyboard
-                ? (DWDN_MinstrelPlayMode)msg.PlayMode
-                : DWDN_MinstrelPlayMode.Stopped;
-
+        private bool ApplyTrackRequest(Agent agent, RequestMinstrelTrackMessage msg, NetworkCommunicator sender)
+        {
+            var mode = (DWDN_MinstrelPlayMode)msg.PlayMode;
             if (mode == DWDN_MinstrelPlayMode.Stopped)
             {
-                if (agent != null)
-                {
-                    StopServerAgent(agent.Index, broadcastToSyncedPeers: true);
-                }
+                StopServerAgent(agent.Index, broadcastToSyncedPeers: true);
                 return true;
             }
 
-            if (!IsAgentValidToPlay(agent))
+            if (mode > DWDN_MinstrelPlayMode.Keyboard ||
+                !TryGetActiveInstrumentInPlayMode(agent, out var profile) || profile.ItemId != msg.InstrumentItemId)
             {
-                if (agent != null)
-                {
-                    StopServerAgent(agent.Index, broadcastToSyncedPeers: true);
-                }
-                SendSyncTrackToPeer(peer, agent?.Index ?? -1, DWDN_MinstrelPlayMode.Stopped, -1, "", DWDN_MinstrelConstants.DefaultLuteProgram, 0);
+                StopServerAgent(agent.Index, broadcastToSyncedPeers: true);
+                return false;
+            }
+
+            _serverStates.TryGetValue(agent.Index, out var state);
+            if (msg.IsPauseUpdate)
+            {
+                if (state == null || state.Mode != mode || state.Profile != profile || state.TrackId != msg.TrackId ||
+                    (mode != DWDN_MinstrelPlayMode.BuiltinTrack && mode != DWDN_MinstrelPlayMode.CustomMidi))
+                    return false;
+
+                if (state.IsPaused == msg.IsPaused)
+                    return true;
+
+                state.AccumulatedPlaySeconds = state.ElapsedAt(Mission.CurrentTime);
+                state.LastResumeMissionTime = Mission.CurrentTime;
+                state.IsPaused = msg.IsPaused;
+                SyncNearbyPeers(agent, state, sender, updateExisting: true, pauseUpdate: true);
                 return true;
             }
 
-            SetServerAgentState(
-                agent,
-                mode,
-                msg.TrackIndex,
-                msg.TrackId ?? string.Empty,
-                DWDN_MinstrelRateLimiter.Clamp7Bit(msg.Program),
-                senderPeerToSkip: peer);
+            var track = mode == DWDN_MinstrelPlayMode.BuiltinTrack
+                ? Playlist.FindTrack(profile, msg.TrackIndex, msg.TrackId)
+                : null;
+            if (mode == DWDN_MinstrelPlayMode.BuiltinTrack && track == null)
+                return false;
 
+            if (state == null)
+            {
+                state = new ServerMinstrelState { AgentIndex = agent.Index };
+                _serverStates.Add(agent.Index, state);
+            }
+
+            state.Mode = mode;
+            state.TrackIndex = msg.TrackIndex;
+            state.TrackId = track?.Id ?? string.Empty;
+            state.Program = DWDN_MinstrelRateLimiter.Clamp7Bit(msg.Program);
+            state.Profile = profile;
+            state.TrackDurationSeconds = track?.DurationSeconds ?? 0;
+            state.AccumulatedPlaySeconds = 0;
+            state.LastResumeMissionTime = Mission.CurrentTime;
+            state.IsPaused = false;
+            SyncNearbyPeers(agent, state, sender, updateExisting: true);
             return true;
         }
 
         private bool HandleClientNoteBatch(NetworkCommunicator peer, RequestMinstrelNoteBatchMessage msg)
         {
-            if (peer == null || msg == null || msg.Notes == null || msg.Notes.Count == 0) return true;
-            if (Mission == null || Mission.CurrentState != Mission.State.Continuing) return true;
-
-            Agent agent = peer.ControlledAgent;
-            if (!IsAgentValidToPlay(agent))
-            {
-                if (agent != null)
-                {
-                    StopServerAgent(agent.Index, broadcastToSyncedPeers: true);
-                }
-                SendSyncTrackToPeer(peer, agent?.Index ?? -1, DWDN_MinstrelPlayMode.Stopped, -1, "", DWDN_MinstrelConstants.DefaultLuteProgram, 0);
-                return true;
-            }
-
-            ServerMinstrelState state;
-            if (!_serverStates.TryGetValue(agent.Index, out state))
-            {
-                state = SetServerAgentState(
-                    agent,
-                    DWDN_MinstrelPlayMode.Keyboard,
-                    -1,
-                    string.Empty,
-                    DWDN_MinstrelRateLimiter.Clamp7Bit(msg.Program),
-                    senderPeerToSkip: peer);
-            }
-            else if (state.Mode == DWDN_MinstrelPlayMode.Stopped || state.Mode == DWDN_MinstrelPlayMode.BuiltinTrack)
-            {
-                state.Mode = DWDN_MinstrelPlayMode.Keyboard;
-                state.TrackIndex = -1;
-                state.TrackId = string.Empty;
-                state.StartMissionTime = Mission.CurrentTime;
-            }
-
-            int clampedProg = DWDN_MinstrelRateLimiter.Clamp7Bit(msg.Program);
-            state.Program = clampedProg;
-
-            int dropped;
-            if (state.RateLimiter.TryFilterBatch(Mission.CurrentTime, msg.Notes, _acceptedNotesScratch, out dropped))
-            {
-                BroadcastNoteBatchInRadius(agent, clampedProg, _acceptedNotesScratch, senderPeerToSkip: peer);
-            }
-
+            if (peer?.ControlledAgent != null && msg?.Notes != null && Mission?.CurrentState == Mission.State.Continuing)
+                AcceptNoteBatch(peer.ControlledAgent, msg.Program, msg.Notes);
             return true;
         }
 
-        private ServerMinstrelState SetServerAgentState(
-            Agent agent,
-            DWDN_MinstrelPlayMode mode,
-            int trackIndex,
-            string trackId,
-            int program,
-            NetworkCommunicator senderPeerToSkip)
+        private void AcceptNoteBatch(Agent bard, int program, IReadOnlyList<DWDN_MinstrelNoteEvent> notes)
         {
-            ServerMinstrelState state;
-            if (!_serverStates.TryGetValue(agent.Index, out state))
+            if (!_serverStates.TryGetValue(bard.Index, out var state) || state.IsPaused ||
+                (state.Mode != DWDN_MinstrelPlayMode.Keyboard && state.Mode != DWDN_MinstrelPlayMode.CustomMidi) ||
+                !TryGetActiveInstrumentInPlayMode(bard, out var profile) || state.Profile != profile ||
+                !state.RateLimiter.TryFilterBatch(Mission.CurrentTime, notes, _acceptedNotesScratch, out _))
+                return;
+
+            var radii = state.Profile.GetEffectiveHearRadius(bard.Character?.StringId);
+            var msg = new SyncMinstrelNoteBatchMessage(bard.Index, DWDN_MinstrelRateLimiter.Clamp7Bit(program), _acceptedNotesScratch);
+            foreach (var peer in state.SyncedPeers)
             {
-                state = new ServerMinstrelState { AgentIndex = agent.Index };
-                _serverStates[agent.Index] = state;
+                if (!IsPeerWithinHearableRadius(peer, bard.Position, radii.ExitRadiusMeters))
+                    continue;
+
+                GameNetwork.BeginModuleEventAsServer(peer);
+                GameNetwork.WriteMessage(msg);
+                GameNetwork.EndModuleEventAsServer();
             }
-
-            state.Mode = mode;
-            state.TrackIndex = Math.Max(-1, Math.Min(DWDN_MinstrelConstants.MaxTrackIndex, trackIndex));
-            state.TrackId = trackId ?? string.Empty;
-            state.Program = DWDN_MinstrelRateLimiter.Clamp7Bit(program);
-            state.StartMissionTime = Mission.CurrentTime;
-            state.RateLimiter.Reset();
-
-            if (GameNetwork.IsServer && GameNetwork.NetworkPeers != null)
-            {
-                Vec3 origin = agent.Position;
-                for (int i = 0; i < GameNetwork.NetworkPeers.Count; i++)
-                {
-                    NetworkCommunicator peer = GameNetwork.NetworkPeers[i];
-                    if (peer == null || !peer.IsConnectionActive || peer.IsServerPeer || peer == senderPeerToSkip)
-                    {
-                        continue;
-                    }
-
-                    if (IsPeerWithinHearableRadius(peer, origin, DWDN_MinstrelConstants.HearableRadiusSq))
-                    {
-                        state.SyncedPeerIndices.Add(peer.Index);
-                        SendSyncTrackToPeer(peer, agent.Index, state.Mode, state.TrackIndex, state.TrackId, state.Program, 0);
-                    }
-                    else if (state.SyncedPeerIndices.Remove(peer.Index))
-                    {
-                        SendSyncTrackToPeer(peer, agent.Index, DWDN_MinstrelPlayMode.Stopped, -1, "", state.Program, 0);
-                    }
-                }
-            }
-
-            return state;
+#if !SERVER
+            if (state.HostSynced && IsAgentWithinHearableRadius(Agent.Main, bard.Position, radii.ExitRadiusMeters))
+                HandleServerSyncNoteBatch(msg);
+#endif
         }
 
-        private void StopServerAgent(int agentIndex, bool broadcastToSyncedPeers)
+        private void StopServerAgent(int agentIndex, bool broadcastToSyncedPeers, Agent damagedAgent = null)
         {
-            ServerMinstrelState state;
-            if (!_serverStates.TryGetValue(agentIndex, out state))
-            {
+            if (!_serverStates.TryGetValue(agentIndex, out var state))
                 return;
-            }
 
-            if (broadcastToSyncedPeers && GameNetwork.IsServer && GameNetwork.NetworkPeers != null)
-            {
-                for (int i = 0; i < GameNetwork.NetworkPeers.Count; i++)
-                {
-                    NetworkCommunicator peer = GameNetwork.NetworkPeers[i];
-                    if (peer == null || !peer.IsConnectionActive || peer.IsServerPeer) continue;
-                    if (state.SyncedPeerIndices.Contains(peer.Index))
-                    {
-                        SendSyncTrackToPeer(peer, agentIndex, DWDN_MinstrelPlayMode.Stopped, -1, "", DWDN_MinstrelConstants.DefaultLuteProgram, 0);
-                    }
-                }
-            }
-
-            state.SyncedPeerIndices.Clear();
             _serverStates.Remove(agentIndex);
+            if (broadcastToSyncedPeers && GameNetwork.IsServer)
+            {
+                var msg = CreateStopMessage(agentIndex, interruptedByDamage: damagedAgent != null);
+                foreach (var peer in state.SyncedPeers)
+                    SendTrackToPeer(peer, msg);
+
+                var owner = damagedAgent?.MissionPeer?.GetNetworkPeer();
+                if (owner != null && !owner.IsServerPeer && !state.SyncedPeers.Contains(owner))
+                    SendTrackToPeer(owner, msg);
+#if !SERVER
+                if (state.HostSynced && damagedAgent == null)
+                    HandleServerSyncTrack(msg);
+#endif
+            }
         }
 
         private void TickServerValidationAndProximity(float dt)
         {
-            if (_serverStates.Count == 0) return;
-
             _staleAgentIds.Clear();
-            foreach (var kv in _serverStates)
+            _completedAgentIds.Clear();
+            foreach (var state in _serverStates.Values)
             {
-                Agent agent = FindAgentByIndex(kv.Key);
-                if (!IsAgentValidToPlay(agent))
-                {
-                    _staleAgentIds.Add(kv.Key);
-                }
+                Agent bard = FindAgentByIndex(state.AgentIndex);
+                if (!TryGetActiveInstrumentInPlayMode(bard, out var profile) || profile != state.Profile)
+                    _staleAgentIds.Add(state.AgentIndex);
+                else if (!state.IsPaused && DWDN_MinstrelLogic.ShouldAutoStopOnServer(
+                    state.ElapsedAt(Mission.CurrentTime), state.TrackDurationSeconds))
+                    _completedAgentIds.Add(state.AgentIndex);
             }
 
-            for (int i = 0; i < _staleAgentIds.Count; i++)
-            {
-                StopServerAgent(_staleAgentIds[i], broadcastToSyncedPeers: GameNetwork.IsServer);
-            }
-
-            if (!GameNetwork.IsServer || GameNetwork.NetworkPeers == null || _serverStates.Count == 0)
-            {
-                return;
-            }
+            foreach (int id in _staleAgentIds)
+                StopServerAgent(id, broadcastToSyncedPeers: GameNetwork.IsServer);
+            foreach (int id in _completedAgentIds)
+                StopServerAgent(id, broadcastToSyncedPeers: false);
 
             _proximitySyncTimer += dt;
-            if (_proximitySyncTimer < 0.5f)
-            {
+            if (!GameNetwork.IsServer || _proximitySyncTimer < 0.5f)
                 return;
-            }
             _proximitySyncTimer = 0f;
 
-            float now = Mission.CurrentTime;
-            foreach (var kv in _serverStates)
+            foreach (var state in _serverStates.Values)
             {
-                ServerMinstrelState state = kv.Value;
                 Agent bard = FindAgentByIndex(state.AgentIndex);
-                if (bard == null) continue;
-
-                Vec3 bardPos = bard.Position;
-                int elapsedMs = Math.Max(0, Math.Min(DWDN_MinstrelConstants.MaxElapsedMs, (int)((now - state.StartMissionTime) * 1000f)));
-
-                for (int i = 0; i < GameNetwork.NetworkPeers.Count; i++)
-                {
-                    NetworkCommunicator peer = GameNetwork.NetworkPeers[i];
-                    if (peer == null || !peer.IsConnectionActive || peer.IsServerPeer) continue;
-                    if (peer.ControlledAgent == bard) continue;
-
-                    bool currentlySynced = state.SyncedPeerIndices.Contains(peer.Index);
-                    if (!currentlySynced)
-                    {
-                        if (IsPeerWithinHearableRadius(peer, bardPos, DWDN_MinstrelConstants.HearableRadiusSq))
-                        {
-                            state.SyncedPeerIndices.Add(peer.Index);
-                            SendSyncTrackToPeer(peer, state.AgentIndex, state.Mode, state.TrackIndex, state.TrackId, state.Program, elapsedMs);
-                        }
-                    }
-                    else
-                    {
-                        if (!IsPeerWithinHearableRadius(peer, bardPos, DWDN_MinstrelConstants.HysteresisExitRadiusSq))
-                        {
-                            state.SyncedPeerIndices.Remove(peer.Index);
-                            SendSyncTrackToPeer(peer, state.AgentIndex, DWDN_MinstrelPlayMode.Stopped, -1, "", state.Program, 0);
-                        }
-                    }
-                }
+                if (bard != null)
+                    SyncNearbyPeers(bard, state, null, updateExisting: false);
             }
         }
 
-        private static bool IsPeerWithinHearableRadius(NetworkCommunicator peer, Vec3 origin, float radiusSq)
+        private void SyncNearbyPeers(Agent bard, ServerMinstrelState state, NetworkCommunicator sender,
+            bool updateExisting, bool pauseUpdate = false)
         {
-            if (peer == null || !peer.IsConnectionActive) return false;
-            Agent listener = peer.ControlledAgent;
-            if (listener == null || !listener.IsActive()) return false;
-            return listener.Position.DistanceSquared(origin) <= radiusSq;
-        }
-
-        private void BroadcastNoteBatchInRadius(
-            Agent bard,
-            int program,
-            IReadOnlyList<DWDN_MinstrelNoteEvent> notes,
-            NetworkCommunicator senderPeerToSkip)
-        {
-            if (!GameNetwork.IsServer || GameNetwork.NetworkPeers == null || bard == null || notes == null || notes.Count == 0)
-            {
+            if (!GameNetwork.IsServer)
                 return;
-            }
 
-            Vec3 origin = bard.Position;
-            for (int i = 0; i < GameNetwork.NetworkPeers.Count; i++)
+            double elapsed = state.ElapsedAt(Mission.CurrentTime);
+            bool canJoin = (updateExisting && !pauseUpdate) || state.Mode != DWDN_MinstrelPlayMode.BuiltinTrack ||
+                DWDN_MinstrelLogic.ShouldSyncToLateJoiner(elapsed, state.TrackDurationSeconds);
+            var radii = state.Profile.GetEffectiveHearRadius(bard.Character?.StringId);
+            state.SyncedPeers.RemoveWhere(peer => !peer.IsConnectionActive);
+            if (GameNetwork.NetworkPeers != null)
             {
-                NetworkCommunicator peer = GameNetwork.NetworkPeers[i];
-                if (peer == null || !peer.IsConnectionActive || peer.IsServerPeer || peer == senderPeerToSkip)
+                foreach (var peer in GameNetwork.NetworkPeers)
                 {
-                    continue;
-                }
+                    if (peer == null || !peer.IsConnectionActive || peer.IsServerPeer ||
+                        peer == sender || peer.ControlledAgent == bard)
+                        continue;
 
-                if (IsPeerWithinHearableRadius(peer, origin, DWDN_MinstrelConstants.HearableRadiusSq))
-                {
-                    GameNetwork.BeginModuleEventAsServer(peer);
-                    GameNetwork.WriteMessage(new SyncMinstrelNoteBatchMessage(bard.Index, program, notes));
-                    GameNetwork.EndModuleEventAsServer();
+                    bool synced = state.SyncedPeers.Contains(peer);
+                    float radius = synced ? radii.ExitRadiusMeters : radii.HearRadiusMeters;
+                    if (IsPeerWithinHearableRadius(peer, bard.Position, radius))
+                    {
+                        if ((synced && updateExisting) || (!synced && canJoin))
+                        {
+                            state.SyncedPeers.Add(peer);
+                            SendTrackToPeer(peer, CreateSyncMessage(state, elapsed, synced && pauseUpdate));
+                        }
+                    }
+                    else if (state.SyncedPeers.Remove(peer))
+                    {
+                        SendTrackToPeer(peer, CreateStopMessage(bard.Index));
+                    }
                 }
             }
+
+#if !SERVER
+            Agent host = Agent.Main;
+            bool hostInRange = host != bard && IsAgentWithinHearableRadius(host, bard.Position,
+                state.HostSynced ? radii.ExitRadiusMeters : radii.HearRadiusMeters);
+            if (hostInRange && ((state.HostSynced && updateExisting) || (!state.HostSynced && canJoin)))
+            {
+                HandleServerSyncTrack(CreateSyncMessage(state, elapsed, state.HostSynced && pauseUpdate));
+                state.HostSynced = true;
+            }
+            else if (!hostInRange && state.HostSynced)
+            {
+                HandleServerSyncTrack(CreateStopMessage(bard.Index));
+                state.HostSynced = false;
+            }
+#endif
         }
 
-        private static void SendSyncTrackToPeer(
-            NetworkCommunicator peer,
-            int agentIndex,
-            DWDN_MinstrelPlayMode mode,
-            int trackIndex,
-            string trackId,
-            int program,
-            int elapsedMs)
+        private static bool IsPeerWithinHearableRadius(NetworkCommunicator peer, Vec3 origin, float radius)
         {
-            if (peer == null || !peer.IsConnectionActive || !GameNetwork.IsServer) return;
+            return peer.IsConnectionActive && IsAgentWithinHearableRadius(peer.ControlledAgent, origin, radius);
+        }
+
+        private static bool IsAgentWithinHearableRadius(Agent listener, Vec3 origin, float radius)
+        {
+            return listener != null && listener.IsActive() && listener.Position.DistanceSquared(origin) <= radius * radius;
+        }
+
+        private static int ToElapsedMs(double elapsed) =>
+            (int)Math.Max(0, Math.Min(DWDN_MinstrelConstants.MaxElapsedMs, elapsed * 1000));
+
+        // Stopped messages have no track ID. A marker distinguishes damage from a manual or proximity stop.
+        private static SyncMinstrelTrackMessage CreateStopMessage(int agentIndex, bool interruptedByDamage = false) =>
+            new SyncMinstrelTrackMessage(agentIndex, DWDN_MinstrelPlayMode.Stopped, -1,
+                interruptedByDamage ? DamageStopTrackId : string.Empty, 0, 0);
+
+        private static SyncMinstrelTrackMessage CreateSyncMessage(ServerMinstrelState state, double elapsed, bool pauseUpdate)
+        {
+            return new SyncMinstrelTrackMessage(state.AgentIndex, state.Mode, state.TrackIndex, state.TrackId,
+                state.Program, ToElapsedMs(elapsed))
+            {
+                InstrumentItemId = state.Profile.ItemId,
+                IsPaused = state.IsPaused,
+                IsPauseUpdate = pauseUpdate
+            };
+        }
+
+        private static void SendTrackToPeer(NetworkCommunicator peer, SyncMinstrelTrackMessage msg)
+        {
+            if (!peer.IsConnectionActive)
+                return;
             GameNetwork.BeginModuleEventAsServer(peer);
-            GameNetwork.WriteMessage(new SyncMinstrelTrackMessage(agentIndex, mode, trackIndex, trackId, program, elapsedMs));
+            GameNetwork.WriteMessage(msg);
             GameNetwork.EndModuleEventAsServer();
         }
 
@@ -621,206 +697,188 @@ namespace DWDN_Script.Common.Behaviors
 
 #if !SERVER
         // =========================================================================
-        // CLIENT LOGIC, LOCAL CONTROLS, BATCH STREAMING & DIRECT AGENT ANIMATION
+        // CLIENT LOGIC, LOCAL CONTROLS & BATCH STREAMING
         // =========================================================================
 
         public bool IsLocalPlayerHoldingLute => IsAgentValidToPlay(Agent.Main);
 
-        public DWDN_MinstrelPlayMode GetLocalPlayMode()
-        {
-            Agent main = Agent.Main;
-            if (main == null) return DWDN_MinstrelPlayMode.Stopped;
-            ClientMinstrelState state;
-            return _clientStates.TryGetValue(main.Index, out state) ? state.Mode : DWDN_MinstrelPlayMode.Stopped;
-        }
+        private ClientMinstrelState LocalState =>
+            Agent.Main != null && _clientStates.TryGetValue(Agent.Main.Index, out var state) ? state : null;
+
+        public DWDN_InstrumentProfile ActiveLocalInstrumentProfile =>
+            TryGetActiveInstrumentInPlayMode(Agent.Main, out var profile) ? profile : null;
+
+        public bool IsLocalPlayerInInstrumentPlayMode => ActiveLocalInstrumentProfile != null;
+        public string LocalTrackTitle => LocalState is ClientMinstrelState state && state.DurationSeconds > 0 ? state.CustomTitle : string.Empty;
+
+        public bool IsLocalPaused => LocalState?.IsPaused ?? false;
+        public double LocalTrackDurationSeconds => LocalState?.DurationSeconds ?? 0;
+        public double LocalElapsedSeconds => LocalState is ClientMinstrelState state && state.DurationSeconds > 0
+            ? Math.Min(state.DurationSeconds, state.ElapsedAt(Mission.CurrentTime))
+            : 0;
+
+        public DWDN_MinstrelPlayMode GetLocalPlayMode() => LocalState?.Mode ?? DWDN_MinstrelPlayMode.Stopped;
 
         public string GetLocalStatusLabel()
         {
-            Agent main = Agent.Main;
-            if (main == null || !IsAgentValidToPlay(main))
-            {
+            if (!IsLocalPlayerHoldingLute)
                 return string.Empty;
-            }
-
+            var profile = ActiveLocalInstrumentProfile;
+            if (profile == null)
+                return "Combat mode";
             if (_keyboardModeActive)
-            {
-                return string.Format("Клавиатура (Окт. {0:+#;-#;0}, {1})",
-                    _octaveShift, DWDN_MinstrelKeyboardMap.FormatOctaveRange(_octaveShift));
-            }
-
-            ClientMinstrelState state;
-            if (_clientStates.TryGetValue(main.Index, out state) && state.Mode != DWDN_MinstrelPlayMode.Stopped)
-            {
-                if (state.Mode == DWDN_MinstrelPlayMode.BuiltinTrack)
-                {
-                    var playlist = _audioBehavior?.Playlist;
-                    var track = playlist?.GetTrackOrDefault(state.TrackId);
-                    return "Играет: " + (track?.Title ?? state.TrackId);
-                }
-                if (state.Mode == DWDN_MinstrelPlayMode.CustomMidi)
-                {
-                    return "Свой MIDI: " + (string.IsNullOrEmpty(state.CustomTitle) ? "Custom" : state.CustomTitle);
-                }
-            }
-
-            return "Лютня готова";
+                return $"Keyboard (Oct. {_octaveShift:+#;-#;0}, {DWDN_MinstrelKeyboardMap.FormatOctaveRange(_octaveShift)})";
+            var state = LocalState;
+            if (state != null)
+                return (state.IsPaused ? "Paused: " : "Playing: ") + state.CustomTitle;
+            return profile.DisplayName + " ready";
         }
 
-        public IReadOnlyList<DWDN_MinstrelTrackInfo> GetBuiltinTracks()
+        public IReadOnlyList<BuiltinTrackInfo> GetBuiltinTracks()
         {
-            EnsureAudioBehaviorHooked();
-            return _audioBehavior?.Playlist?.Tracks ?? (IReadOnlyList<DWDN_MinstrelTrackInfo>)Array.Empty<DWDN_MinstrelTrackInfo>();
+            var profile = ActiveLocalInstrumentProfile;
+            if (profile == null)
+                TryGetInstrumentProfile(Agent.Main, false, out profile);
+            return Playlist.GetTracks(profile);
         }
 
-        public string GetAudioModuleRoot()
-        {
-            EnsureAudioBehaviorHooked();
-            return _audioBehavior?.ModuleRoot ?? string.Empty;
-        }
+        public string GetAudioModuleRoot() => _moduleRoot ?? (_moduleRoot = ResolveModuleRoot());
 
-        public void ClearStatusError()
-        {
-            _lastStatusError = string.Empty;
-        }
+        public void ClearStatusError() => _lastStatusError = string.Empty;
 
         public void TogglePlayOrStopBuiltin()
         {
-            if (!IsLocalPlayerHoldingLute) return;
-            DWDN_MinstrelPlayMode mode = GetLocalPlayMode();
+            var mode = GetLocalPlayMode();
             if (mode == DWDN_MinstrelPlayMode.BuiltinTrack || mode == DWDN_MinstrelPlayMode.CustomMidi)
-            {
                 StopLocalPlayback();
-            }
             else
-            {
-                PlayBuiltinTrackByIndex(_selectedBuiltinTrackIndex);
-            }
+                PlayBuiltinTrack(_selectedBuiltinTrackIndex);
         }
 
         public void PlayNextBuiltinTrack()
         {
-            if (!IsLocalPlayerHoldingLute) return;
+            var tracks = GetBuiltinTracks();
+            if (tracks.Count > 0)
+                PlayBuiltinTrack((_selectedBuiltinTrackIndex + 1) % tracks.Count);
+        }
+
+        public void PlayBuiltinTrackByIndex(int index) => PlayBuiltinTrack(index);
+
+        public void PlayBuiltinTrack(int trackIndex)
+        {
+            var profile = ActiveLocalInstrumentProfile;
+            if (profile == null)
+                return;
             var tracks = GetBuiltinTracks();
             if (tracks.Count == 0)
             {
-                _lastStatusError = "Встроенный плейлист не найден.";
+                _lastStatusError = "No built-in tracks are available.";
                 return;
             }
 
-            int next = (_selectedBuiltinTrackIndex + 1) % tracks.Count;
-            PlayBuiltinTrackByIndex(next);
+            if (trackIndex < 0 || trackIndex >= tracks.Count)
+                trackIndex = 0;
+            _selectedBuiltinTrackIndex = trackIndex;
+            var track = tracks[trackIndex];
+            StartLocalPlayback(profile, DWDN_MinstrelPlayMode.BuiltinTrack, trackIndex, track.Id,
+                track.Title, track.ParsedTrack);
         }
 
-        public void PlayBuiltinTrackByIndex(int index)
+        public bool PlayCustomMidiFile(string filePath) => PlayCustomMidi(filePath, null);
+
+        public bool PlayCustomMidi(string filePath, string title)
         {
-            Agent main = Agent.Main;
-            if (!IsAgentValidToPlay(main)) return;
-            EnsureAudioBehaviorHooked();
+            var profile = ActiveLocalInstrumentProfile;
+            if (profile == null)
+                return false;
 
-            var tracks = GetBuiltinTracks();
-            if (tracks.Count == 0)
-            {
-                _lastStatusError = "Встроенные треки недоступны.";
-                return;
-            }
-
-            if (index < 0 || index >= tracks.Count) index = 0;
-            _selectedBuiltinTrackIndex = index;
-            DWDN_MinstrelTrackInfo track = tracks[index];
-
-            _keyboardModeActive = false;
-            _outgoingBatcher.Clear();
-            _lastStatusError = string.Empty;
-            _localCustomTitle = string.Empty;
-
-            SetClientState(main.Index, DWDN_MinstrelPlayMode.BuiltinTrack, index, track.Id, track.Program, string.Empty);
-
-            if (_audioBehavior != null)
-            {
-                if (!_audioBehavior.StartBuiltinTrack(main.Index, main.Position, index, track.Id, 0.0))
-                {
-                    _lastStatusError = "Аудиодвижок FluidSynth недоступен.";
-                }
-            }
-
-            SendTrackControlToAuthority(main, DWDN_MinstrelPlayMode.BuiltinTrack, index, track.Id, track.Program);
-        }
-
-        public bool PlayCustomMidiFile(string filePath)
-        {
-            Agent main = Agent.Main;
-            if (!IsAgentValidToPlay(main)) return false;
-            EnsureAudioBehaviorHooked();
-
-            DWDN_CustomMidiLoadResult loaded = DWDN_MinstrelCustomMidiCatalog.TryLoadTrack(
-                filePath,
-                DWDN_MinstrelConstants.DefaultLuteProgram,
-                loop: false);
-
+            var loaded = DWDN_MinstrelCustomMidiCatalog.TryLoadTrack(
+                filePath, DWDN_MinstrelConstants.DefaultLuteProgram, loop: false);
             if (!loaded.Success || loaded.Track == null)
             {
                 _lastStatusError = loaded.ErrorMessage;
-                DisplayLocalMessage("[Менестрель] " + _lastStatusError, Colors.Red);
                 return false;
             }
 
-            _keyboardModeActive = false;
-            _outgoingBatcher.Clear();
-            _lastStatusError = string.Empty;
-            _localCustomTitle = loaded.Track.Title;
-
-            SetClientState(main.Index, DWDN_MinstrelPlayMode.CustomMidi, -1, string.Empty, loaded.Track.Program, loaded.Track.Title);
-
-            if (_audioBehavior != null)
-            {
-                if (!_audioBehavior.StartCustomTrack(main.Index, main.Position, loaded.Track, tapEventsForNetwork: true))
-                {
-                    _lastStatusError = "Не удалось запустить воспроизведение MIDI через FluidSynth.";
-                }
-            }
-
-            SendTrackControlToAuthority(main, DWDN_MinstrelPlayMode.CustomMidi, -1, string.Empty, loaded.Track.Program);
+            _localCustomTitle = string.IsNullOrWhiteSpace(title) ? loaded.Track.Title : title;
+            StartLocalPlayback(profile, DWDN_MinstrelPlayMode.CustomMidi, -1, string.Empty,
+                _localCustomTitle, loaded.Track.Song);
             return true;
+        }
+
+        private void StartLocalPlayback(DWDN_InstrumentProfile profile, DWDN_MinstrelPlayMode mode, int index,
+            string trackId, string title, DWDN_MidiSong song)
+        {
+            Agent main = Agent.Main;
+            _keyboardModeActive = mode == DWDN_MinstrelPlayMode.Keyboard;
+            if (mode != DWDN_MinstrelPlayMode.CustomMidi)
+                _localCustomTitle = string.Empty;
+            _lastStatusError = string.Empty;
+            _outgoingBatcher.Clear();
+            StopClientAgentAudio(main.Index);
+            var state = new ClientMinstrelState
+            {
+                AgentIndex = main.Index,
+                Profile = profile,
+                Mode = mode,
+                TrackIndex = index,
+                TrackId = trackId,
+                CustomTitle = title,
+                DurationSeconds = song?.DurationSeconds ?? 0,
+                LastResumeTime = Mission.CurrentTime
+            };
+            _clientStates[main.Index] = state;
+            if (song != null)
+            {
+                Action<double, byte, byte> tap = null;
+                if (mode == DWDN_MinstrelPlayMode.CustomMidi)
+                    tap = (time, note, velocity) => _outgoingBatcher.EnqueueNote(
+                        state.LastResumeTime + time - state.AccumulatedSeconds, state.Program, note, velocity);
+                SoundPlayer.StartTrack(main.Index, profile, song, 0, tap);
+            }
+            SendTrackControlToAuthority(main, CreateLocalTrackRequest(state, pauseUpdate: false));
+        }
+
+        public void TogglePauseLocal()
+        {
+            Agent main = Agent.Main;
+            var state = LocalState;
+            if (state == null || state.DurationSeconds <= 0 || ActiveLocalInstrumentProfile != state.Profile ||
+                state.ElapsedAt(Mission.CurrentTime) >= state.DurationSeconds)
+                return;
+
+            if (!state.IsPaused)
+                FlushOutgoingBatch(main, force: true);
+
+            state.AccumulatedSeconds = state.ElapsedAt(Mission.CurrentTime);
+            state.LastResumeTime = Mission.CurrentTime;
+            SetClientPaused(state, !state.IsPaused);
+            SendTrackControlToAuthority(main, CreateLocalTrackRequest(state, pauseUpdate: true));
+        }
+
+        private void SetClientPaused(ClientMinstrelState state, bool paused)
+        {
+            state.IsPaused = paused;
+            if (paused)
+            {
+                ClearClientPose(state);
+                _soundPlayer?.Pause(state.AgentIndex);
+            }
+            else
+                _soundPlayer?.Resume(state.AgentIndex);
         }
 
         public void SetKeyboardMode(bool enabled)
         {
-            Agent main = Agent.Main;
-            if (enabled && !IsAgentValidToPlay(main))
-            {
-                enabled = false;
-            }
-
-            if (_keyboardModeActive == enabled) return;
-
-            if (!enabled)
-            {
-                _keyboardModeActive = false;
-                if (main != null)
-                {
-                    StopLocalPlayback();
-                }
-                else
-                {
-                    _outgoingBatcher.Clear();
-                }
+            if (_keyboardModeActive == enabled)
                 return;
-            }
-
-            _keyboardModeActive = true;
-            _lastStatusError = string.Empty;
-            _localCustomTitle = string.Empty;
-            _outgoingBatcher.Clear();
-
-            SetClientState(main.Index, DWDN_MinstrelPlayMode.Keyboard, -1, string.Empty, DWDN_MinstrelConstants.DefaultLuteProgram, string.Empty);
-            _audioBehavior?.StartStreamSource(main.Index, main.Position, DWDN_MinstrelConstants.DefaultLuteProgram);
-            SendTrackControlToAuthority(main, DWDN_MinstrelPlayMode.Keyboard, -1, string.Empty, DWDN_MinstrelConstants.DefaultLuteProgram);
+            if (!enabled)
+                StopLocalPlayback();
+            else if (ActiveLocalInstrumentProfile is DWDN_InstrumentProfile profile)
+                StartLocalPlayback(profile, DWDN_MinstrelPlayMode.Keyboard, -1, string.Empty, "Keyboard", null);
         }
 
-        public void ToggleKeyboardMode()
-        {
-            SetKeyboardMode(!_keyboardModeActive);
-        }
+        public void ToggleKeyboardMode() => SetKeyboardMode(!_keyboardModeActive);
 
         public void ShiftOctave(int delta)
         {
@@ -829,360 +887,394 @@ namespace DWDN_Script.Common.Behaviors
 
         public void PlayKeyboardNote(byte midiNote, byte velocity)
         {
-            Agent main = Agent.Main;
-            if (!_keyboardModeActive || !IsAgentValidToPlay(main)) return;
-            EnsureAudioBehaviorHooked();
+            var profile = ActiveLocalInstrumentProfile;
+            if (!_keyboardModeActive || profile == null || LocalState?.Profile != profile || velocity == 0)
+                return;
 
-            int prog = DWDN_MinstrelConstants.DefaultLuteProgram;
-            _audioBehavior?.PlayLocalStreamNote(main.Index, main.Position, prog, midiNote, velocity);
-            _outgoingBatcher.EnqueueNote(Mission.CurrentTime, prog, midiNote, velocity);
+            SoundPlayer.PlaySingleNote(Agent.Main.Index, profile, midiNote, velocity, Agent.Main.Position);
+            _outgoingBatcher.EnqueueNote(Mission.CurrentTime, DWDN_MinstrelConstants.DefaultLuteProgram, midiNote, velocity);
         }
 
         public void StopLocalPlayback()
         {
             Agent main = Agent.Main;
-            _keyboardModeActive = false;
-            _localCustomTitle = string.Empty;
-
-            if (main != null)
-            {
-                FlushOutgoingBatch(main, force: true);
-                StopClientAgentVisualAndAudio(main, main.Index);
-                SendTrackControlToAuthority(main, DWDN_MinstrelPlayMode.Stopped, -1, string.Empty, DWDN_MinstrelConstants.DefaultLuteProgram);
-            }
-            else
-            {
-                _outgoingBatcher.Clear();
-            }
+            ClearLocalPlaybackState();
+            if (main == null)
+                return;
+            StopClientAgentAudio(main.Index);
+            SendTrackControlToAuthority(main, new RequestMinstrelTrackMessage(
+                DWDN_MinstrelPlayMode.Stopped, -1, string.Empty));
         }
 
-        private void SendTrackControlToAuthority(
-            Agent main,
-            DWDN_MinstrelPlayMode mode,
-            int trackIndex,
-            string trackId,
-            int program)
+        private void ClearLocalPlaybackState()
+        {
+            _keyboardModeActive = false;
+            _localCustomTitle = string.Empty;
+            _outgoingBatcher.Clear();
+        }
+
+        private RequestMinstrelTrackMessage CreateLocalTrackRequest(ClientMinstrelState state, bool pauseUpdate)
+        {
+            return new RequestMinstrelTrackMessage(state.Mode, state.TrackIndex, state.TrackId, state.Program)
+            {
+                InstrumentItemId = state.Profile.ItemId,
+                IsPaused = state.IsPaused,
+                IsPauseUpdate = pauseUpdate,
+                ElapsedMs = ToElapsedMs(state.ElapsedAt(Mission.CurrentTime))
+            };
+        }
+
+        private void SendTrackControlToAuthority(Agent main, RequestMinstrelTrackMessage request)
         {
             if (GameNetwork.IsClient)
             {
                 GameNetwork.BeginModuleEventAsClient();
-                GameNetwork.WriteMessage(new RequestMinstrelTrackMessage(mode, trackIndex, trackId, program));
+                GameNetwork.WriteMessage(request);
                 GameNetwork.EndModuleEventAsClient();
             }
-            else if (GameNetwork.IsServer && main != null)
+            else if (GameNetwork.IsServer)
             {
-                if (mode == DWDN_MinstrelPlayMode.Stopped)
-                {
-                    StopServerAgent(main.Index, broadcastToSyncedPeers: true);
-                }
-                else
-                {
-                    SetServerAgentState(main, mode, trackIndex, trackId, program, senderPeerToSkip: GameNetwork.MyPeer);
-                }
+                ApplyTrackRequest(main, request, GameNetwork.MyPeer);
             }
         }
 
         private void FlushOutgoingBatch(Agent main, bool force)
         {
-            if (main == null || Mission == null) return;
-
-            int prog;
-            while (_outgoingBatcher.FlushIfReady(Mission.CurrentTime, force, _outgoingBatchScratch, out prog))
+            while (_outgoingBatcher.FlushIfReady(Mission.CurrentTime, force, _outgoingBatchScratch, out int program))
             {
-                if (_outgoingBatchScratch.Count == 0) break;
-
                 if (GameNetwork.IsClient)
                 {
                     GameNetwork.BeginModuleEventAsClient();
-                    GameNetwork.WriteMessage(new RequestMinstrelNoteBatchMessage(prog, _outgoingBatchScratch));
+                    GameNetwork.WriteMessage(new RequestMinstrelNoteBatchMessage(program, _outgoingBatchScratch));
                     GameNetwork.EndModuleEventAsClient();
                 }
                 else if (GameNetwork.IsServer)
                 {
-                    ServerMinstrelState state;
-                    if (_serverStates.TryGetValue(main.Index, out state))
-                    {
-                        int dropped;
-                        if (state.RateLimiter.TryFilterBatch(Mission.CurrentTime, _outgoingBatchScratch, _acceptedNotesScratch, out dropped))
-                        {
-                            BroadcastNoteBatchInRadius(main, prog, _acceptedNotesScratch, senderPeerToSkip: GameNetwork.MyPeer);
-                        }
-                    }
+                    AcceptNoteBatch(main, program, _outgoingBatchScratch);
                 }
 
-                if (!force) break;
+                if (!force)
+                    break;
             }
         }
 
         private void HandleServerSyncTrack(SyncMinstrelTrackMessage msg)
         {
-            if (msg == null || Mission == null) return;
-
-            DWDN_MinstrelPlayMode mode = msg.PlayMode <= (byte)DWDN_MinstrelPlayMode.Keyboard
-                ? (DWDN_MinstrelPlayMode)msg.PlayMode
-                : DWDN_MinstrelPlayMode.Stopped;
-
-            Agent agent = FindAgentByIndex(msg.AgentIndex);
-            if (mode == DWDN_MinstrelPlayMode.Stopped)
+            if (msg.PlayMode == (byte)DWDN_MinstrelPlayMode.Stopped)
             {
-                if (agent == Agent.Main)
-                {
-                    _keyboardModeActive = false;
-                    _outgoingBatcher.Clear();
-                }
-                StopClientAgentVisualAndAudio(agent, msg.AgentIndex);
-                return;
-            }
-
-            if (agent == null || !IsAgentValidToPlay(agent))
-            {
-                return;
-            }
-
-            SetClientState(msg.AgentIndex, mode, msg.TrackIndex, msg.TrackId, msg.Program, string.Empty);
-
-            EnsureAudioBehaviorHooked();
-            if (_audioBehavior != null)
-            {
-                if (mode == DWDN_MinstrelPlayMode.BuiltinTrack)
-                {
-                    _audioBehavior.StartBuiltinTrack(msg.AgentIndex, agent.Position, msg.TrackIndex, msg.TrackId, msg.ElapsedMs / 1000.0);
-                }
+                if (msg.TrackId == DamageStopTrackId)
+                    InterruptClientPlayback(msg.AgentIndex, FindAgentByIndex(msg.AgentIndex));
                 else
                 {
-                    _audioBehavior.StartStreamSource(msg.AgentIndex, agent.Position, msg.Program);
+                    if (Agent.Main?.Index == msg.AgentIndex)
+                        ClearLocalPlaybackState();
+                    StopClientAgentAudio(msg.AgentIndex);
                 }
-            }
-        }
-
-        private void HandleServerSyncNoteBatch(SyncMinstrelNoteBatchMessage msg)
-        {
-            if (msg == null || msg.Notes == null || msg.Notes.Count == 0 || Mission == null) return;
-
-            Agent main = Agent.Main;
-            if (main != null && msg.AgentIndex == main.Index)
-            {
                 return;
             }
 
             Agent bard = FindAgentByIndex(msg.AgentIndex);
-            if (bard == null || !IsAgentValidToPlay(bard))
+            if (bard == null || bard == Agent.Main ||
+                !DWDN_InstrumentProfiles.TryGetByItemId(msg.InstrumentItemId, out var profile))
+                return;
+
+            var mode = (DWDN_MinstrelPlayMode)msg.PlayMode;
+            double offset = msg.ElapsedMs / 1000.0;
+            if (msg.IsPauseUpdate && _clientStates.TryGetValue(msg.AgentIndex, out var current) &&
+                current.Mode == mode && current.Profile == profile && current.TrackId == msg.TrackId)
             {
+                current.AccumulatedSeconds = offset;
+                current.LastResumeTime = Mission.CurrentTime;
+                _soundPlayer?.SyncElapsed(msg.AgentIndex, offset);
+                if (msg.IsPaused)
+                {
+                    current.PendingNotes.Clear();
+                    current.LastNoteDue = 0;
+                }
+                SetClientPaused(current, msg.IsPaused);
                 return;
             }
 
-            ClientMinstrelState state;
-            if (!_clientStates.TryGetValue(msg.AgentIndex, out state))
-            {
-                state = SetClientState(msg.AgentIndex, DWDN_MinstrelPlayMode.Keyboard, -1, string.Empty, msg.Program, string.Empty);
-            }
-            else
-            {
-                state.Program = msg.Program;
-                state.LastActivityTime = Mission.CurrentTime;
-            }
+            var track = mode == DWDN_MinstrelPlayMode.BuiltinTrack
+                ? Playlist.FindTrack(profile, msg.TrackIndex, msg.TrackId)
+                : null;
+            StopClientAgentAudio(msg.AgentIndex);
+            if (mode == DWDN_MinstrelPlayMode.BuiltinTrack && track == null)
+                return;
 
-            EnsureAudioBehaviorHooked();
-            _audioBehavior?.EnqueueRemoteNoteBatch(msg.AgentIndex, bard.Position, msg.Program, msg.Notes);
+            var state = new ClientMinstrelState
+            {
+                AgentIndex = msg.AgentIndex,
+                Profile = profile,
+                Mode = mode,
+                TrackId = msg.TrackId,
+                DurationSeconds = track?.DurationSeconds ?? 0,
+                AccumulatedSeconds = offset,
+                LastResumeTime = Mission.CurrentTime
+            };
+            _clientStates[msg.AgentIndex] = state;
+            if (track != null)
+                SoundPlayer.StartTrack(msg.AgentIndex, profile, track.ParsedTrack, offset);
+            SetClientPaused(state, msg.IsPaused);
         }
 
-        private ClientMinstrelState SetClientState(
-            int agentIndex,
-            DWDN_MinstrelPlayMode mode,
-            int trackIndex,
-            string trackId,
-            int program,
-            string customTitle)
+        private void HandleServerSyncNoteBatch(SyncMinstrelNoteBatchMessage msg)
         {
-            ClientMinstrelState state;
-            if (!_clientStates.TryGetValue(agentIndex, out state))
-            {
-                state = new ClientMinstrelState { AgentIndex = agentIndex };
-                _clientStates[agentIndex] = state;
-            }
+            if (!_clientStates.TryGetValue(msg.AgentIndex, out var state) || state.IsPaused ||
+                (state.Mode != DWDN_MinstrelPlayMode.Keyboard && state.Mode != DWDN_MinstrelPlayMode.CustomMidi))
+                return;
 
-            state.Mode = mode;
-            state.TrackIndex = trackIndex;
-            state.TrackId = trackId ?? string.Empty;
-            state.Program = program;
-            state.CustomTitle = customTitle ?? string.Empty;
-            state.LastActivityTime = Mission != null ? Mission.CurrentTime : 0f;
-            return state;
+            double due = Mission.CurrentTime;
+            double latestDue = due + StreamNoteBufferSeconds;
+            foreach (var note in msg.Notes)
+            {
+                due = Math.Min(latestDue, due + note.DeltaMs / 1000.0);
+                if (state.PendingNotes.Count >= DWDN_MinstrelConstants.MaxNotesPerBatch * 4)
+                    break;
+                state.PendingNotes.Enqueue((Math.Max(due, state.LastNoteDue), note));
+                state.LastNoteDue = Math.Max(due, state.LastNoteDue);
+            }
         }
 
-        private void TickClientLocalAndAnimations()
+        private void TickClientPlayback(float dt)
         {
             Agent main = Agent.Main;
-            if (_keyboardModeActive && !IsAgentValidToPlay(main))
-            {
-                _keyboardModeActive = false;
-                _outgoingBatcher.Clear();
-            }
-
-            if (main != null && _outgoingBatcher.PendingCount > 0)
-            {
-                FlushOutgoingBatch(main, force: false);
-            }
-
-            if (_clientStates.Count == 0 && _animatedAgentIndices.Count == 0)
-            {
-                return;
-            }
-
+            double now = Mission.CurrentTime;
             _staleAgentIds.Clear();
-            foreach (var kv in _clientStates)
+            foreach (var state in _clientStates.Values)
             {
-                Agent agent = FindAgentByIndex(kv.Key);
-                if (kv.Value.Mode == DWDN_MinstrelPlayMode.Stopped || !IsAgentValidToPlay(agent))
+                Agent bard = FindAgentByIndex(state.AgentIndex);
+                if (bard == null || !bard.IsActive() || bard.Health <= 0f ||
+                    (bard == main && ActiveLocalInstrumentProfile != state.Profile))
                 {
-                    _staleAgentIds.Add(kv.Key);
+                    _staleAgentIds.Add(state.AgentIndex);
+                    continue;
                 }
+
+                if (!state.IsPaused && state.Profile.ItemId == "dwdn_war_horn" &&
+                    TryGetActiveInstrumentInPlayMode(bard, out var wieldedProfile) &&
+                    wieldedProfile == state.Profile)
+                    ApplyClientPose(bard, state);
                 else
+                    ClearClientPose(state);
+
+                var profile = state.Profile;
+                while (!state.IsPaused && state.PendingNotes.Count > 0 && state.PendingNotes.Peek().Due <= now)
                 {
-                    ApplyLutePlayingAnimation(agent);
+                    double due = state.PendingNotes.Peek().Due;
+                    _dueNotes.Clear();
+                    do
+                    {
+                        _dueNotes.Add(state.PendingNotes.Dequeue().Note);
+                    } while (state.PendingNotes.Count > 0 && state.PendingNotes.Peek().Due == due);
+
+                    DWDN_InstrumentNoteSelector.SelectNotesForTick(profile, _dueNotes, _selectedNotes);
+                    foreach (var note in _selectedNotes)
+                        SoundPlayer.PlaySingleNote(bard.Index, profile, note.Note, note.Velocity, bard.Position);
                 }
             }
 
-            for (int i = 0; i < _staleAgentIds.Count; i++)
+            foreach (int id in _staleAgentIds)
             {
-                int id = _staleAgentIds[i];
-                Agent agent = FindAgentByIndex(id);
-                if (agent != null && agent == main)
-                {
-                    _keyboardModeActive = false;
-                    _outgoingBatcher.Clear();
-                    SendTrackControlToAuthority(main, DWDN_MinstrelPlayMode.Stopped, -1, string.Empty, DWDN_MinstrelConstants.DefaultLuteProgram);
-                }
-                StopClientAgentVisualAndAudio(agent, id);
-            }
-        }
-
-        private void ApplyLutePlayingAnimation(Agent agent)
-        {
-            if (agent == null || !agent.IsActive() || agent.Health <= 0f) return;
-
-            ActionIndexCache playAction = ResolveLuteActionForAgent(agent);
-            if (playAction.Index < 0) return;
-
-            ActionIndexCache current = agent.GetCurrentAction(1);
-            if (current != playAction)
-            {
-                agent.SetActionChannel(
-                    1,
-                    in playAction,
-                    false,
-                    (AnimFlags)0,
-                    0f,
-                    1f,
-                    -0.2f,
-                    0.4f,
-                    0f,
-                    false,
-                    -0.2f,
-                    0,
-                    true);
-            }
-
-            _animatedAgentIndices.Add(agent.Index);
-        }
-
-        private void StopClientAgentVisualAndAudio(Agent agent, int agentIndex)
-        {
-            _clientStates.Remove(agentIndex);
-            _audioBehavior?.StopMinstrelSource(agentIndex);
-
-            if (_animatedAgentIndices.Remove(agentIndex))
-            {
-                if (agent != null && agent.IsActive() && agent.Health > 0f)
-                {
-                    ActionIndexCache none = ActionIndexCache.act_none;
-                    agent.SetActionChannel(1, in none, true, (AnimFlags)0);
-                }
-            }
-        }
-
-        private static ActionIndexCache ResolveLuteActionForAgent(Agent agent)
-        {
-            if (_cachedLuteActions == null)
-            {
-                _cachedLuteActions = new ActionIndexCache[LuteActionNames.Length];
-                for (int i = 0; i < LuteActionNames.Length; i++)
-                {
-                    _cachedLuteActions[i] = ActionIndexCache.Create(LuteActionNames[i]);
-                }
-            }
-
-            MBActionSet actionSet = agent.ActionSet;
-            if (!actionSet.IsValid) return ActionIndexCache.act_none;
-
-            for (int i = 0; i < _cachedLuteActions.Length; i++)
-            {
-                ActionIndexCache candidate = _cachedLuteActions[i];
-                if (candidate.Index >= 0 && MBActionSet.CheckActionAnimationClipExists(actionSet, in candidate))
-                {
-                    return candidate;
-                }
-            }
-
-            return ActionIndexCache.act_none;
-        }
-
-        private void EnsureAudioBehaviorHooked()
-        {
-            if (_audioBehavior == null && Mission != null)
-            {
-                _audioBehavior = Mission.GetMissionBehavior<DWDN_MinstrelAudioBehavior>();
-            }
-
-            if (_audioBehavior != null && !_audioEventsSubscribed)
-            {
-                _audioBehavior.OnTappedLocalMidiNote += HandleTappedLocalMidiNote;
-                _audioBehavior.OnTrackCompleted += HandleAudioTrackCompleted;
-                _audioEventsSubscribed = true;
-            }
-        }
-
-        private void UnhookAudioBehavior()
-        {
-            if (_audioBehavior != null && _audioEventsSubscribed)
-            {
-                _audioBehavior.OnTappedLocalMidiNote -= HandleTappedLocalMidiNote;
-                _audioBehavior.OnTrackCompleted -= HandleAudioTrackCompleted;
-            }
-            _audioEventsSubscribed = false;
-            _audioBehavior = null;
-        }
-
-        private void HandleTappedLocalMidiNote(int sourceId, int program, byte note, byte velocity)
-        {
-            Agent main = Agent.Main;
-            if (main == null || sourceId != main.Index || Mission == null) return;
-            _outgoingBatcher.EnqueueNote(Mission.CurrentTime, program, note, velocity);
-        }
-
-        private void HandleAudioTrackCompleted(int sourceId)
-        {
-            Agent main = Agent.Main;
-            if (main != null && sourceId == main.Index)
-            {
-                ClientMinstrelState state;
-                if (_clientStates.TryGetValue(main.Index, out state) && state.Mode == DWDN_MinstrelPlayMode.CustomMidi)
-                {
+                if (main?.Index == id)
                     StopLocalPlayback();
+                else
+                    StopClientAgentAudio(id);
+            }
+
+            _soundPlayer?.Tick(dt, ResolveAgentPosition);
+            if (main != null && _outgoingBatcher.PendingCount > 0)
+                FlushOutgoingBatch(main, force: false);
+
+            _completedAgentIds.Clear();
+            foreach (var state in _clientStates.Values)
+            {
+                if (state.IsPaused || state.DurationSeconds <= 0)
+                    continue;
+
+                double elapsed = state.ElapsedAt(now);
+                if (state.Mode == DWDN_MinstrelPlayMode.CustomMidi && elapsed >= state.DurationSeconds)
+                {
+                    // Let listeners play buffered notes before sending the stream stop.
+                    FlushOutgoingBatch(main, force: true);
+                    if (elapsed < state.DurationSeconds + StreamNoteBufferSeconds)
+                        continue;
                 }
+                if (elapsed >= state.DurationSeconds)
+                    _completedAgentIds.Add(state.AgentIndex);
+            }
+
+            foreach (int id in _completedAgentIds)
+            {
+                if (main?.Index == id && LocalState?.Mode == DWDN_MinstrelPlayMode.CustomMidi)
+                    StopLocalPlayback();
+                else
+                    StopClientAgentAudio(id);
             }
         }
 
-        private static void DisplayLocalMessage(string text, Color color)
+        private Vec3? ResolveAgentPosition(int agentIndex)
         {
-            try
+            Agent agent = FindAgentByIndex(agentIndex);
+            return agent != null && agent.IsActive() ? (Vec3?)agent.Position : null;
+        }
+
+        private static void ApplyClientPose(Agent agent, ClientMinstrelState state)
+        {
+            ActionIndexCache playAction = ActionIndexCache.Create("act_play_cornu_stand");
+            if (agent.GetCurrentAction(1) == playAction ||
+                agent.SetActionChannel(1, in playAction, false, (AnimFlags)0,
+                    0f, 1f, -0.2f, 0.4f, 0f, false, -0.2f, 0, true))
+                state.PosedAgent = agent;
+        }
+
+        private static void ClearClientPose(ClientMinstrelState state)
+        {
+            Agent agent = state.PosedAgent;
+            state.PosedAgent = null;
+            if (agent != null && agent.IsActive() && agent.GetCurrentAction(1) == ActionIndexCache.Create("act_play_cornu_stand"))
             {
-                InformationManager.DisplayMessage(new InformationMessage(text, color));
-            }
-            catch
-            {
+                ActionIndexCache none = ActionIndexCache.act_none;
+                agent.SetActionChannel(1, in none, true, (AnimFlags)0);
             }
         }
+
+        private void StopClientAgentAudio(int agentIndex)
+        {
+            if (_clientStates.TryGetValue(agentIndex, out var state))
+            {
+                ClearClientPose(state);
+                _clientStates.Remove(agentIndex);
+            }
+            _soundPlayer?.Stop(agentIndex);
+        }
+
+        private void UpdateClientHorn(Agent agent, bool interrupted = false)
+        {
+            if (!CanUseInstrument(agent))
+            {
+                RemoveClientHorn(agent);
+                return;
+            }
+
+            var slot = agent.GetPrimaryWieldedItemIndex();
+            if (!TryGetWieldedProfile(agent, slot, true, out var profile) ||
+                profile.ItemId != DWDN_HornVisualController.ItemId)
+            {
+                RemoveClientHorn(agent);
+                return;
+            }
+
+            if (!_clientHorns.TryGetValue(agent, out var horn) || horn.Slot != slot)
+            {
+                horn?.Reset();
+                horn = new DWDN_HornVisualController(agent, slot);
+                _clientHorns[agent] = horn;
+            }
+
+            if (interrupted)
+                horn.Interrupt();
+            else
+                horn.Tick();
+        }
+
+        private void RemoveClientHorn(Agent agent)
+        {
+            if (agent != null && _clientHorns.TryGetValue(agent, out var horn))
+            {
+                horn.Reset();
+                _clientHorns.Remove(agent);
+            }
+        }
+
+        public override void OnAgentMount(Agent agent)
+        {
+            base.OnAgentMount(agent);
+            ClearClientInstrumentAttachments(agent);
+        }
+
+        public override void OnAgentDismount(Agent agent)
+        {
+            base.OnAgentDismount(agent);
+            ClearClientInstrumentAttachments(agent);
+        }
+
+        private void ClearClientInstrumentAttachments(Agent agent)
+        {
+            if (agent == null)
+                return;
+
+            if (_clientHorns.TryGetValue(agent, out var horn))
+                horn.Reset();
+            if (_clientLutes.TryGetValue(agent, out var lute))
+                lute.ClearAttachment();
+        }
+
+        private void TickClientInstrumentVisuals()
+        {
+            _clientVisualAgents.Clear();
+            foreach (Agent agent in Mission.Agents)
+            {
+                _clientVisualAgents.Add(agent);
+                UpdateClientHorn(agent);
+                UpdateClientLute(agent);
+            }
+
+            _missingClientVisualAgents.Clear();
+            foreach (Agent agent in _clientHorns.Keys)
+                if (!_clientVisualAgents.Contains(agent))
+                    _missingClientVisualAgents.Add(agent);
+            foreach (Agent agent in _clientLutes.Keys)
+                if (!_clientVisualAgents.Contains(agent))
+                    _missingClientVisualAgents.Add(agent);
+            foreach (Agent agent in _missingClientVisualAgents)
+            {
+                RemoveClientHorn(agent);
+                RemoveClientLute(agent);
+            }
+        }
+
+        private void UpdateClientLute(Agent agent)
+        {
+            if (!CanUseInstrument(agent))
+            {
+                RemoveClientLute(agent);
+                return;
+            }
+
+            EquipmentIndex slot = agent.GetPrimaryWieldedItemIndex();
+            if (!TryGetWieldedProfile(agent, slot, false, out var profile) ||
+                profile.ItemId != DWDN_MinstrelConstants.LuteItemId)
+            {
+                RemoveClientLute(agent);
+                return;
+            }
+
+            if (_clientLutes.TryGetValue(agent, out var lute) && lute.Slot != slot)
+            {
+                RemoveClientLute(agent);
+                lute = null;
+            }
+            if (lute == null)
+            {
+                lute = new DWDN_LuteVisualController(agent, slot);
+                _clientLutes.Add(agent, lute);
+            }
+
+            bool playbackActive = _clientStates.TryGetValue(agent.Index, out var state) &&
+                !state.IsPaused && state.Profile.ItemId == DWDN_MinstrelConstants.LuteItemId;
+            lute.Tick(agent.Equipment[slot].CurrentUsageIndex, playbackActive);
+        }
+
+        private void RemoveClientLute(Agent agent)
+        {
+            if (agent != null && _clientLutes.TryGetValue(agent, out var lute))
+            {
+                _clientLutes.Remove(agent);
+                lute.Reset();
+            }
+        }
+
 #endif
     }
 }

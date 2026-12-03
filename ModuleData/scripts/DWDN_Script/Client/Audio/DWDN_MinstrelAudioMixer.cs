@@ -1,5 +1,6 @@
 #if !SERVER
 using System;
+using DWDN_Script.Common.Minstrel;
 using System.Collections.Generic;
 
 namespace DWDN_Script.Client.Audio

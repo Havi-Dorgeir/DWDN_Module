@@ -478,7 +478,7 @@ namespace DWDN_Script.Common.Network
 
     /// <summary>
     /// Client -> Server: request to start, switch, or stop Minstrel lute playback.
-    /// Built-in tracks use TrackIndex/TrackId; CustomMidi and Keyboard modes signal active lute animation/stream state.
+    /// Built-in tracks use TrackIndex/TrackId. CustomMidi and Keyboard modes signal active stream state.
     /// </summary>
     [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromClient)]
     public sealed class RequestMinstrelTrackMessage : GameNetworkMessage
@@ -487,6 +487,10 @@ namespace DWDN_Script.Common.Network
         public int TrackIndex { get; set; } = -1;
         public string TrackId { get; set; } = "";
         public int Program { get; set; } = DWDN_MinstrelConstants.DefaultLuteProgram;
+        public int ElapsedMs { get; set; }
+        public bool IsPaused { get; set; }
+        public bool IsPauseUpdate { get; set; }
+        public string InstrumentItemId { get; set; } = "";
 
         public RequestMinstrelTrackMessage() { }
 
@@ -504,6 +508,10 @@ namespace DWDN_Script.Common.Network
             WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(TrackIndex, -1, DWDN_MinstrelConstants.MaxTrackIndex), DWDN_MinstrelNetCompression.TrackIndex);
             WriteStringToPacket(TrackId ?? "");
             WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(Program, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
+            WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ElapsedMs, 0, DWDN_MinstrelConstants.MaxElapsedMs), DWDN_MinstrelNetCompression.ElapsedMs);
+            WriteBoolToPacket(IsPaused);
+            WriteBoolToPacket(IsPauseUpdate);
+            WriteStringToPacket(InstrumentItemId ?? "");
         }
 
         protected override bool OnRead()
@@ -513,6 +521,10 @@ namespace DWDN_Script.Common.Network
             TrackIndex = ReadIntFromPacket(DWDN_MinstrelNetCompression.TrackIndex, ref bufferReadValid);
             TrackId = ReadStringFromPacket(ref bufferReadValid);
             Program = ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
+            ElapsedMs = ReadIntFromPacket(DWDN_MinstrelNetCompression.ElapsedMs, ref bufferReadValid);
+            IsPaused = ReadBoolFromPacket(ref bufferReadValid);
+            IsPauseUpdate = ReadBoolFromPacket(ref bufferReadValid);
+            InstrumentItemId = ReadStringFromPacket(ref bufferReadValid);
             return bufferReadValid;
         }
 
@@ -532,6 +544,9 @@ namespace DWDN_Script.Common.Network
         public string TrackId { get; set; } = "";
         public int Program { get; set; } = DWDN_MinstrelConstants.DefaultLuteProgram;
         public int ElapsedMs { get; set; }
+        public bool IsPaused { get; set; }
+        public bool IsPauseUpdate { get; set; }
+        public string InstrumentItemId { get; set; } = "";
 
         public SyncMinstrelTrackMessage() { }
 
@@ -559,6 +574,9 @@ namespace DWDN_Script.Common.Network
             WriteStringToPacket(TrackId ?? "");
             WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(Program, 0, 127), DWDN_MinstrelNetCompression.Midi7Bit);
             WriteIntToPacket(DWDN_MinstrelNetCompression.Clamp(ElapsedMs, 0, DWDN_MinstrelConstants.MaxElapsedMs), DWDN_MinstrelNetCompression.ElapsedMs);
+            WriteBoolToPacket(IsPaused);
+            WriteBoolToPacket(IsPauseUpdate);
+            WriteStringToPacket(InstrumentItemId ?? "");
         }
 
         protected override bool OnRead()
@@ -570,6 +588,9 @@ namespace DWDN_Script.Common.Network
             TrackId = ReadStringFromPacket(ref bufferReadValid);
             Program = ReadIntFromPacket(DWDN_MinstrelNetCompression.Midi7Bit, ref bufferReadValid);
             ElapsedMs = ReadIntFromPacket(DWDN_MinstrelNetCompression.ElapsedMs, ref bufferReadValid);
+            IsPaused = ReadBoolFromPacket(ref bufferReadValid);
+            IsPauseUpdate = ReadBoolFromPacket(ref bufferReadValid);
+            InstrumentItemId = ReadStringFromPacket(ref bufferReadValid);
             return bufferReadValid;
         }
 

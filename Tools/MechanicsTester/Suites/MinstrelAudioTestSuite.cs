@@ -1,5 +1,8 @@
 #nullable enable
 using System;
+using DWDN_Script.Common.Minstrel;
+using DWDN_MinstrelPlaylist = DWDN_Script.Common.Minstrel.DWDN_MinstrelPlaylist;
+using DWDN_MinstrelTrackInfo = DWDN_Script.Client.Audio.DWDN_MinstrelTrackInfo;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -20,23 +23,24 @@ namespace DWDN_MechanicsTester.Suites
             };
             var sw = Stopwatch.StartNew();
 
-            RunTest(suite, "Test_Playlist_Manifest_And_All_Midi_Tracks_Parse", () =>
+            RunTest(suite, "Test_Lute_Playlist_And_All_Midi_Tracks_Parse", () =>
             {
                 Assert.IsTrue(Directory.Exists(modRootDir), $"Module root not found: {modRootDir}");
 
-                var playlist = DWDN_MinstrelPlaylist.LoadFromModuleRoot(modRootDir);
-                Assert.AreEqual(string.Empty, playlist.LoadError, $"Playlist load error: {playlist.LoadError}");
-                Assert.IsTrue(playlist.Tracks.Count >= 6, $"Expected at least 6 starter tracks, found {playlist.Tracks.Count}");
-                Assert.IsTrue(File.Exists(playlist.ResolvedSoundFontPath), $"Resolved SoundFont not found: {playlist.ResolvedSoundFontPath}");
+                var tracks = LoadLuteTracks(modRootDir);
+                string luteFolder = Path.Combine(modRootDir, "ModuleData", "Audio", "midi", "lute");
+                Assert.AreEqual(Directory.GetFiles(luteFolder, "*.mid").Length, tracks.Count, "Every bundled lute MIDI must load");
+                string soundFont = ResolveSoundFont(modRootDir);
+                Assert.IsTrue(File.Exists(soundFont), $"Resolved SoundFont not found: {soundFont}");
 
-                foreach (var track in playlist.Tracks)
+                foreach (var track in tracks)
                 {
-                    Assert.IsNotNull(track.Song, $"Track '{track.Id}' has null Song");
-                    Assert.IsTrue(track.Song.DurationSeconds > 5.0, $"Track '{track.Id}' duration too short: {track.Song.DurationSeconds:F2}s");
-                    Assert.IsTrue(track.Song.Events.Length > 30, $"Track '{track.Id}' has too few events: {track.Song.Events.Length}");
+                    Assert.IsNotNull(track.ParsedTrack, $"Track '{track.Id}' has null Song");
+                    Assert.IsTrue(track.DurationSeconds > 5.0, $"Track '{track.Id}' duration too short: {track.DurationSeconds:F2}s");
+                    Assert.IsTrue(track.ParsedTrack.Events.Length > 30, $"Track '{track.Id}' has too few events: {track.ParsedTrack.Events.Length}");
 
                     int noteOns = 0;
-                    foreach (var ev in track.Song.Events)
+                    foreach (var ev in track.ParsedTrack.Events)
                     {
                         if (ev.Kind == DWDN_MidiEventKind.NoteOn) noteOns++;
                     }
@@ -173,12 +177,12 @@ namespace DWDN_MechanicsTester.Suites
                     Assert.IsTrue(!string.IsNullOrEmpty(badEngine.LastError), "Missing SoundFont must populate LastError");
                 }
 
-                var playlist = DWDN_MinstrelPlaylist.LoadFromModuleRoot(modRootDir);
-                Assert.IsTrue(playlist.Tracks.Count > 0, "Starter playlist must contain at least one track");
-                var firstTrack = playlist.Tracks[0];
+                var tracks = LoadLuteTracks(modRootDir);
+                Assert.IsTrue(tracks.Count > 0, "Starter playlist must contain at least one track");
+                var firstTrack = ToMixerTrack(tracks[0]);
 
                 using var engine = new DWDN_FluidSynthEngine();
-                bool ok = engine.Initialize(binDir, playlist.ResolvedSoundFontPath, enableAudioDriver: false);
+                bool ok = engine.Initialize(binDir, ResolveSoundFont(modRootDir), enableAudioDriver: false);
                 Assert.IsTrue(ok, $"FluidSynth offline init failed: {engine.LastError}");
 
                 using var mixer = new DWDN_MinstrelAudioMixer(engine);
@@ -225,10 +229,8 @@ namespace DWDN_MechanicsTester.Suites
             RunTest(suite, "Test_FluidSynth_Live_AudioDriver_Init_And_Teardown", () =>
             {
                 string binDir = Path.Combine(modRootDir, "bin", "Win64_Shipping_Client");
-                var playlist = DWDN_MinstrelPlaylist.LoadFromModuleRoot(modRootDir);
-
                 using var engine = new DWDN_FluidSynthEngine();
-                bool ok = engine.Initialize(binDir, playlist.ResolvedSoundFontPath, enableAudioDriver: true);
+                bool ok = engine.Initialize(binDir, ResolveSoundFont(modRootDir), enableAudioDriver: true);
                 if (!ok && engine.LastError.Contains("audio driver", StringComparison.OrdinalIgnoreCase))
                 {
                     Assert.Skip($"No hardware audio output device available: {engine.LastError}");
@@ -236,7 +238,7 @@ namespace DWDN_MechanicsTester.Suites
 
                 Assert.IsTrue(ok, $"FluidSynth live audio driver init failed: {engine.LastError}");
                 Assert.IsTrue(engine.HasAudioDriver, "Audio driver handle must be active");
-                engine.ProgramChange(0, DWDN_MinstrelPlaylist.DefaultLuteProgram);
+                engine.ProgramChange(0, DWDN_MinstrelConstants.DefaultLuteProgram);
                 engine.NoteOn(0, 60, 70);
                 Thread.Sleep(60);
                 engine.NoteOff(0, 60);
@@ -254,28 +256,33 @@ namespace DWDN_MechanicsTester.Suites
         public static int PlayLiveAudition(string modRootDir, string? trackId, double durationSeconds)
         {
             string binDir = Path.Combine(modRootDir, "bin", "Win64_Shipping_Client");
-            var playlist = DWDN_MinstrelPlaylist.LoadFromModuleRoot(modRootDir);
-            if (playlist.Tracks.Count == 0)
+            var tracks = LoadLuteTracks(modRootDir);
+            if (tracks.Count == 0)
             {
-                Console.Error.WriteLine($"[Minstrel] No tracks loaded: {playlist.LoadError}");
+                Console.Error.WriteLine("[Minstrel] No lute MIDI tracks loaded.");
                 return 1;
             }
 
-            var track = playlist.GetTrackOrDefault(trackId);
-            if (track == null)
+            var selected = tracks[0];
+            foreach (var candidate in tracks)
             {
-                Console.Error.WriteLine("[Minstrel] Track not found.");
-                return 1;
+                if (string.Equals(candidate.Id, trackId, StringComparison.OrdinalIgnoreCase))
+                {
+                    selected = candidate;
+                    break;
+                }
             }
+            var track = ToMixerTrack(selected);
+            string soundFont = ResolveSoundFont(modRootDir);
 
             using var engine = new DWDN_FluidSynthEngine();
-            if (!engine.Initialize(binDir, playlist.ResolvedSoundFontPath, enableAudioDriver: true))
+            if (!engine.Initialize(binDir, soundFont, enableAudioDriver: true))
             {
                 Console.Error.WriteLine($"[Minstrel] Audio init failed: {engine.LastError}");
                 return 1;
             }
 
-            Console.WriteLine($"[Minstrel] Playing '{track.Title}' ({track.Id}, GM Program={track.Program}, Driver={engine.ActiveDriver}, SF2={Path.GetFileName(playlist.ResolvedSoundFontPath)}) for {durationSeconds:F1}s...");
+            Console.WriteLine($"[Minstrel] Playing '{track.Title}' ({track.Id}, GM Program={track.Program}, Driver={engine.ActiveDriver}, SF2={Path.GetFileName(soundFont)}) for {durationSeconds:F1}s...");
 
             using var mixer = new DWDN_MinstrelAudioMixer(engine);
             var listenerPos = new DWDN_AudioVec3(0f, 0f, 0f);
@@ -296,6 +303,31 @@ namespace DWDN_MechanicsTester.Suites
             mixer.StopAll();
             Console.WriteLine("[Minstrel] Playback finished cleanly.");
             return 0;
+        }
+
+        private static IReadOnlyList<DWDN_Script.Common.Minstrel.DWDN_MinstrelTrackInfo> LoadLuteTracks(string modRootDir)
+        {
+            DWDN_InstrumentProfiles.TryGetByItemId("dwdn_minstrel_lute", out var lute);
+            return DWDN_MinstrelPlaylist.LoadFromModuleRoot(modRootDir).GetTracks(lute);
+        }
+
+        private static DWDN_MinstrelTrackInfo ToMixerTrack(DWDN_Script.Common.Minstrel.DWDN_MinstrelTrackInfo track) =>
+            new DWDN_MinstrelTrackInfo
+            {
+                Id = track.Id,
+                Title = track.Title,
+                Song = track.ParsedTrack,
+                Program = DWDN_MinstrelConstants.DefaultLuteProgram,
+                OverrideProgram = true,
+                Volume = 1f,
+                Loop = true
+            };
+
+        private static string ResolveSoundFont(string modRootDir)
+        {
+            string directory = Path.Combine(modRootDir, "ModuleData", "Audio", "SoundFonts");
+            string preferred = Path.Combine(directory, "FluidR3_GM.sf2");
+            return File.Exists(preferred) ? preferred : Path.Combine(directory, "DWDN_Minstrel.sf2");
         }
 
         private static void RunTest(TestSuiteResult suite, string testName, Action testAction)

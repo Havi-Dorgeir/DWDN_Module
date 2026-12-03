@@ -195,6 +195,10 @@
           <Item id="mp_western_long_spear" />
           <Item id="" />
         </Slot>
+        <Slot target="Weapon3" category="Вооружение" label="Боевой горн" visible="true" allow_empty="true">
+          <Item id="dwdn_war_horn" />
+          <Item id="" />
+        </Slot>
       </Class>
       <Class id="mp_Khorunzhiy" name="Хорунжий" description="Элитный пехотинец в доспехах Рюндаля." troop_id="mp_Khorunzhiy_hero" icon="" enabled="false">
         <Slot target="Head" category="Броня" label="Шлем" visible="true" allow_empty="true">
@@ -552,6 +556,10 @@
         </Slot>
         <Slot target="Weapon2" category="Вооружение" label="Щит" visible="true" allow_empty="false">
           <Item id="zbroyniy_shield_silver1" />
+        </Slot>
+        <Slot target="Weapon3" category="Вооружение" label="Боевой горн" visible="true" allow_empty="true">
+          <Item id="dwdn_war_horn" />
+          <Item id="" />
         </Slot>
         <Slot target="Horse" category="Верховая езда" label="Скакун" visible="true" allow_empty="true">
           <Item id="mp_battania_horse_war" />

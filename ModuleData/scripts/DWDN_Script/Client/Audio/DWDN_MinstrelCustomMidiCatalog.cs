@@ -1,5 +1,6 @@
 #if !SERVER
 using System;
+using DWDN_Script.Common.Minstrel;
 using System.Collections.Generic;
 using System.IO;
 
@@ -45,7 +46,7 @@ namespace DWDN_Script.Client.Audio
 
     /// <summary>
     /// Scans and safely validates user-supplied .mid/.midi files from:
-    ///   1) Documents\Mount and Blade II Bannerlord\DWDN_Midi\
+    ///   1) Documents\Mount and Blade II Bannerlord\Configs\DWDN_Minstrel\
     ///   2) ModuleData\Audio\CustomMidi\
     /// Invalid or corrupted MIDI files (such as duplicated MTrkMTrk headers) are never allowed to crash.
     /// </summary>
@@ -60,7 +61,7 @@ namespace DWDN_Script.Client.Audio
                 string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
                 if (!string.IsNullOrEmpty(docs))
                 {
-                    return Path.Combine(docs, "Mount and Blade II Bannerlord", "DWDN_Midi");
+                    return Path.Combine(docs, "Mount and Blade II Bannerlord", "Configs", "DWDN_Minstrel");
                 }
             }
             catch
@@ -68,6 +69,12 @@ namespace DWDN_Script.Client.Audio
             }
             return string.Empty;
         }
+
+        internal static string FormatMenuTitle(string title, bool isCustom) =>
+            isCustom ? "[Custom] " + title : title;
+
+        internal static bool MatchesMenuSearch(string taggedTitle, string query) =>
+            (taggedTitle ?? string.Empty).IndexOf((query ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase) >= 0;
 
         public static string GetModuleCustomMidiDirectory(string moduleRoot)
         {

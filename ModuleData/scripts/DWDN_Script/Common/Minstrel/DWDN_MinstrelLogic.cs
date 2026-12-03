@@ -45,8 +45,28 @@ namespace DWDN_Script.Common.Minstrel
         public const double MaxServerPacketBurst = 12.0;
     }
 
+    public static class DWDN_MinstrelLogic
+    {
+        public static double ComputeElapsedSeconds(double accumulatedSeconds, double lastResumeTime, double nowTime, bool isPaused)
+        {
+            return Math.Max(0, accumulatedSeconds) + (isPaused ? 0 : Math.Max(0, nowTime - lastResumeTime));
+        }
+
+        public static bool ShouldAutoStopOnServer(double elapsedSeconds, double trackDurationSeconds, double graceSeconds = 1.5)
+        {
+            return trackDurationSeconds > 0 && elapsedSeconds >= trackDurationSeconds + graceSeconds;
+        }
+
+        public static bool ShouldSyncToLateJoiner(double elapsedSeconds, double trackDurationSeconds, double minRemainingSeconds = 1.0)
+        {
+            return trackDurationSeconds > 0 && trackDurationSeconds - elapsedSeconds >= minRemainingSeconds;
+        }
+    }
+
     public static class DWDN_MinstrelStateValidator
     {
+        public static bool IsSupportedInstrument(string itemId) => DWDN_InstrumentProfiles.IsSupportedInstrument(itemId);
+
         public static bool IsHoldingLute(string primaryItemId, string offhandItemId)
         {
             return string.Equals(primaryItemId, DWDN_MinstrelConstants.LuteItemId, StringComparison.OrdinalIgnoreCase)

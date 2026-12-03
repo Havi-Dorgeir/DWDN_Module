@@ -1,5 +1,6 @@
 #if !SERVER
 using System;
+using DWDN_Script.Common.Minstrel;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;

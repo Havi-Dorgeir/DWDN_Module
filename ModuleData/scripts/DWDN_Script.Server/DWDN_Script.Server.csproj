@@ -92,7 +92,9 @@
       <DWDN_ServerOut Include="$(TargetPath);$(TargetDir)$(TargetName).pdb" />
     </ItemGroup>
     <Copy SourceFiles="@(DWDN_ServerOut)" DestinationFolder="$(MSBuildProjectDirectory)\..\..\..\bin\Linux64_Shipping_Server\" SkipUnchangedFiles="true" />
-    <Copy Condition=" Exists('$(BannerlordServerDir)\Modules\DaewdenM\') "
+    <Copy Condition=" '$(DWDNSkipServerCopy)' != 'true' and Exists('$(BannerlordServerDir)\Modules\DaewdenM\') "
           SourceFiles="@(DWDN_ServerOut)" DestinationFolder="$(BannerlordServerDir)\Modules\DaewdenM\bin\Win64_Shipping_Server\" SkipUnchangedFiles="true" />
+    <Copy Condition=" '$(DWDNSkipServerCopy)' != 'true' and Exists('$(BannerlordServerDir)\Modules\DWDN_TRY\') "
+          SourceFiles="@(DWDN_ServerOut)" DestinationFolder="$(BannerlordServerDir)\Modules\DWDN_TRY\bin\Win64_Shipping_Server\" SkipUnchangedFiles="true" />
   </Target>
 </Project>

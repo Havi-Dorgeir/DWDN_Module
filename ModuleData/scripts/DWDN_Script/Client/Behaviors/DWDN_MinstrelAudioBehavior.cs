@@ -7,6 +7,9 @@ using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using DWDN_Script.Client.Audio;
 using DWDN_Script.Common.Minstrel;
+using DWDN_Script.Common.Behaviors;
+using DWDN_MinstrelPlaylist = DWDN_Script.Client.Audio.DWDN_MinstrelPlaylist;
+using DWDN_MinstrelTrackInfo = DWDN_Script.Client.Audio.DWDN_MinstrelTrackInfo;
 
 namespace DWDN_Script.Client.Behaviors
 {
@@ -36,7 +39,8 @@ namespace DWDN_Script.Client.Behaviors
         public override void AfterStart()
         {
             base.AfterStart();
-            EnsureInitialized();
+            if (Mission.GetMissionBehavior<DWDN_MinstrelBehavior>() == null)
+                EnsureInitialized();
         }
 
         public override void OnMissionTick(float dt)
@@ -46,6 +50,9 @@ namespace DWDN_Script.Client.Behaviors
             {
                 return;
             }
+
+            if (Mission.GetMissionBehavior<DWDN_MinstrelBehavior>() != null)
+                return;
 
             if (!_initAttempted)
             {

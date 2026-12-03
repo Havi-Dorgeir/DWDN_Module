@@ -27,6 +27,9 @@ namespace DWDN_Script.Client.UI
         private GauntletLayer _keyboardLayer;
         private DWDN_MinstrelVM _viewModel;
         private bool _isFinalized;
+        private bool _ignoreOpeningClick;
+        private bool _closedThisTick;
+        private string _menuInstrumentId;
 
         public bool IsMenuOpen => _menuLayer != null;
 
@@ -80,6 +83,8 @@ namespace DWDN_Script.Client.UI
 
         public override bool OnEscape()
         {
+            if (_closedThisTick) return true;
+
             if (_menuLayer != null)
             {
                 CloseMenu();
@@ -108,23 +113,22 @@ namespace DWDN_Script.Client.UI
             }
 
             DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
-            bool holdingLute = behavior != null && behavior.IsLocalPlayerHoldingLute;
-
-            if (!holdingLute)
+            _closedThisTick = false;
+            var profile = behavior?.ActiveLocalInstrumentProfile;
+            if (_menuLayer != null)
             {
-                if (_menuLayer != null)
+                if (profile?.ItemId != _menuInstrumentId ||
+                    _menuLayer.Input.IsKeyPressed(InputKey.Escape) ||
+                    (!_ignoreOpeningClick && _menuLayer.Input.IsKeyPressed(InputKey.RightMouseButton)))
                 {
                     CloseMenu();
                 }
-                SyncKeyboardCaptureLayer(false);
-            }
-            else
-            {
-                bool shouldCaptureKeyboard = behavior.IsKeyboardModeActive && _menuLayer == null;
-                SyncKeyboardCaptureLayer(shouldCaptureKeyboard);
+
+                _ignoreOpeningClick = false;
             }
 
-            _viewModel.RefreshFromBehavior(behavior, _menuLayer != null);
+            SyncKeyboardCaptureLayer(profile != null && behavior.IsKeyboardModeActive && _menuLayer == null);
+            _viewModel.RefreshFromBehavior(behavior);
         }
 
         public InputContext GetActiveInputContext()
@@ -148,23 +152,11 @@ namespace DWDN_Script.Client.UI
             return null;
         }
 
-        public void ToggleMenu()
-        {
-            if (_menuLayer != null)
-            {
-                CloseMenu();
-            }
-            else
-            {
-                OpenMenu();
-            }
-        }
-
         public void OpenMenu()
         {
-            if (_isFinalized || _menuLayer != null) return;
+            if (_isFinalized || _menuLayer != null || _closedThisTick) return;
             DWDN_MinstrelBehavior behavior = DWDN_MinstrelBehavior.Instance;
-            if (behavior == null || !behavior.IsLocalPlayerHoldingLute) return;
+            if (behavior == null || !behavior.IsLocalPlayerInInstrumentPlayMode) return;
 
             MissionScreen screen = MissionScreen ?? (ScreenManager.TopScreen as MissionScreen);
             if (screen == null || _viewModel == null) return;
@@ -172,14 +164,16 @@ namespace DWDN_Script.Client.UI
             try
             {
                 SyncKeyboardCaptureLayer(false);
-                _viewModel.RebuildTrackLists(behavior, ensureDocsFolder: true);
-                _viewModel.RefreshFromBehavior(behavior, isMenuOpen: true);
+                _menuInstrumentId = behavior.ActiveLocalInstrumentProfile.ItemId;
+                _viewModel.RebuildTrackLists(behavior);
+                _viewModel.RefreshFromBehavior(behavior);
 
                 _menuLayer = new GauntletLayer("DWDN_MinstrelMenu", ViewOrderPriority);
                 _menuLayer.InputRestrictions.SetInputRestrictions(true, InputUsageMask.All);
                 _menuMovie = _menuLayer.LoadMovie("DWDN_MinstrelMenu", _viewModel);
                 if (_menuMovie != null)
                 {
+                    _ignoreOpeningClick = true;
                     screen.AddLayer(_menuLayer);
                     ScreenManager.TrySetFocus(_menuLayer);
                 }
@@ -200,6 +194,7 @@ namespace DWDN_Script.Client.UI
         {
             if (_menuLayer != null)
             {
+                _closedThisTick = true;
                 MissionScreen screen = MissionScreen ?? (ScreenManager.TopScreen as MissionScreen);
                 try
                 {
@@ -223,7 +218,7 @@ namespace DWDN_Script.Client.UI
 
             if (_viewModel != null)
             {
-                _viewModel.RefreshFromBehavior(DWDN_MinstrelBehavior.Instance, isMenuOpen: false);
+                _viewModel.RefreshFromBehavior(DWDN_MinstrelBehavior.Instance);
             }
         }
 
