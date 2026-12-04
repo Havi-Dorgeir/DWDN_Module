@@ -18,9 +18,6 @@ namespace DWDN_MechanicsTester
             // Проверяем CLI-режим для ИИ и автоматических пайплайнов
             bool isCli = false;
             bool isJson = false;
-            bool playMinstrel = false;
-            string? trackId = null;
-            double playSeconds = 5.0;
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -32,25 +29,6 @@ namespace DWDN_MechanicsTester
                     isCli = true;
                     isJson = true;
                 }
-                else if (arg.Equals("--play-minstrel", StringComparison.OrdinalIgnoreCase))
-                {
-                    playMinstrel = true;
-                    if (i + 1 < args.Length && !args[i + 1].StartsWith("-"))
-                    {
-                        trackId = args[++i];
-                    }
-                    if (i + 1 < args.Length && double.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double sec))
-                    {
-                        playSeconds = Math.Clamp(sec, 0.5, 60.0);
-                        i++;
-                    }
-                }
-            }
-
-            if (playMinstrel)
-            {
-                var engine = new TestEngine();
-                return Suites.MinstrelAudioTestSuite.PlayLiveAudition(engine.ModRootDir, trackId, playSeconds);
             }
 
             if (isCli)

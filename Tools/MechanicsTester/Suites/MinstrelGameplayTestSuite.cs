@@ -11,7 +11,6 @@ using System.Xml.Linq;
 using DWDN_Script.Client.Audio;
 using DWDN_Script.Client.Behaviors;
 using DWDN_Script.Common.Minstrel;
-using LegacyPlaylist = DWDN_Script.Client.Audio.DWDN_MinstrelPlaylist;
 
 namespace DWDN_MechanicsTester.Suites
 {
@@ -22,7 +21,7 @@ namespace DWDN_MechanicsTester.Suites
             var suite = new TestSuiteResult
             {
                 SuiteName = "Minstrel Gameplay, Rate-Limiter, Keyboard & Custom MIDI",
-                Description = "Validates server rate-limiter/batching, weapon/death stop rules, 2-octave keyboard mapping, custom .mid scanning, and streamed FluidSynth audio."
+                Description = "Validates server rate-limiter/batching, weapon/death stop rules, 2-octave keyboard mapping, instrument visuals, and custom .mid scanning."
             };
             var sw = Stopwatch.StartNew();
 
@@ -71,19 +70,17 @@ namespace DWDN_MechanicsTester.Suites
 
                     if (!profile.IsMonophonic)
                     {
-                        var expectedTitles = new[]
+                        var expectedIds = new[]
                         {
-                            "Гадявские волки", "Даэвденский походный марш", "Де Борн", "За Всеотца", "Кодекс Вельможи",
-                            "Наши идут на Дворусту", "Пехота, запевай",
-                            "Пусти меня, десятник! (Обороне Тарвика посвящается)", "Слепое зло",
-                            "Филин Арсатайс - Ночь из Рынды"
+                            "gadyavskie_volki", "daevdenskiy_pohodnyy_marsh", "de_born", "za_vseotca",
+                            "kodeks_velmozhi", "nashi_idut_na_dvorustu", "pehota_zapevay",
+                            "pusti_menya_desyatnik", "slepoe_zlo", "noch_iz_ryndy", "greensleeves"
                         };
-                        var expectedIds = expectedTitles.Select(title => "ПрушковецЪ - " + title).Append("greensleeves");
                         Assert.IsTrue(tracks.Select(track => track.Id).ToHashSet().SetEquals(expectedIds),
-                            "The lute catalog must match the eleven bundled MIDI filenames");
-                        Assert.IsTrue(tracks.Any(track => track.Id == "ПрушковецЪ - Гадявские волки" &&
-                            string.Equals(track.Title, track.Id, StringComparison.OrdinalIgnoreCase)),
-                            "The menu displays the bundled Russian title");
+                            "The lute catalog must match the eleven bundled ASCII MIDI filenames");
+                        Assert.IsTrue(tracks.Any(track => track.Id == "gadyavskie_volki" &&
+                            string.Equals(track.Title, "ПрушковецЪ — Гадявские волки", StringComparison.Ordinal)),
+                            "The menu displays the bundled Russian title from LuteTitles");
                         continue;
                     }
 
@@ -273,7 +270,7 @@ namespace DWDN_MechanicsTester.Suites
                 try
                 {
                     string validSource = Path.Combine(modRootDir, "ModuleData", "Audio", "midi", "lute",
-                        "ПрушковецЪ - Гадявские волки.mid");
+                        "gadyavskie_volki.mid");
                     Assert.IsTrue(File.Exists(validSource), $"Starter MIDI missing: {validSource}");
 
                     string validCopy = Path.Combine(tempRoot, "01_valid_lute.mid");
@@ -321,48 +318,6 @@ namespace DWDN_MechanicsTester.Suites
                 {
                     try { Directory.Delete(tempRoot, recursive: true); } catch { }
                 }
-            });
-
-            RunTest(suite, "Test_AudioMixer_StreamedKeyboardNotes_RenderNonZeroPcm", () =>
-            {
-                string binDir = Path.Combine(modRootDir, "bin", "Win64_Shipping_Client");
-                var playlist = LegacyPlaylist.LoadFromModuleRoot(modRootDir);
-                using var engine = new DWDN_FluidSynthEngine();
-                bool ok = engine.Initialize(binDir, playlist.ResolvedSoundFontPath, enableAudioDriver: false);
-                Assert.IsTrue(ok, $"FluidSynth offline init failed: {engine.LastError}");
-
-                using var mixer = new DWDN_MinstrelAudioMixer(engine);
-                var listenerPos = new DWDN_AudioVec3(0f, 0f, 0f);
-                var listenerRight = new DWDN_AudioVec3(1f, 0f, 0f);
-                var bardPos = new DWDN_AudioVec3(1f, 2f, 0f);
-
-                mixer.StartOrUpdateStreamSource(77, bardPos, DWDN_MinstrelConstants.DefaultLuteProgram);
-                mixer.EnqueueStreamNote(77, bardPos, DWDN_MinstrelConstants.DefaultLuteProgram, 60, 100, delaySeconds: 0.0);
-                mixer.EnqueueStreamNote(77, bardPos, DWDN_MinstrelConstants.DefaultLuteProgram, 64, 100, delaySeconds: 0.05);
-                mixer.EnqueueStreamNote(77, bardPos, DWDN_MinstrelConstants.DefaultLuteProgram, 67, 100, delaySeconds: 0.10);
-
-                const int sampleRate = 48000;
-                const int blockFrames = 256;
-                float dt = blockFrames / (float)sampleRate;
-                var left = new float[blockFrames];
-                var right = new float[blockFrames];
-                double sumSq = 0.0;
-                long count = 0;
-
-                int blocks = (int)(0.5 * sampleRate / blockFrames);
-                for (int b = 0; b < blocks; b++)
-                {
-                    mixer.Update(dt, listenerPos, listenerRight);
-                    Assert.IsTrue(engine.RenderFloat(left, right, blockFrames), "RenderFloat must succeed");
-                    for (int i = 0; i < blockFrames; i++)
-                    {
-                        sumSq += left[i] * left[i] + right[i] * right[i];
-                        count += 2;
-                    }
-                }
-
-                double rms = Math.Sqrt(sumSq / count);
-                Assert.IsTrue(rms > 0.001, $"Streamed keyboard notes must synthesize audible PCM (RMS={rms:F6})");
             });
 
             sw.Stop();

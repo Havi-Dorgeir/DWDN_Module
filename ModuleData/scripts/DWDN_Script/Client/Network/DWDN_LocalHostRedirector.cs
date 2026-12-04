@@ -39,6 +39,7 @@ namespace DWDN_Script.Client.Network
 
         private static bool _initialized;
         private static bool _startupNotified;
+        private static bool _hasOverriddenServerEntries;
         private static string _overrideIp;
 
         public static string OverrideIp => _overrideIp;
@@ -101,6 +102,9 @@ namespace DWDN_Script.Client.Network
             if (GameNetwork.IsDedicatedServer)
                 return;
 
+            if (!IsActive && !_hasOverriddenServerEntries)
+                return;
+
             EnsureListenerAttached();
             SyncCustomServerListEntries();
         }
@@ -144,6 +148,7 @@ namespace DWDN_Script.Client.Network
                             string orig = entry.Address;
                             if (TrySetServerEntryAddress(entry, _overrideIp))
                             {
+                                _hasOverriddenServerEntries = true;
                                 string logKey = $"{entry.Id}|{orig}|{_overrideIp}";
                                 if (LoggedListOverrides.Add(logKey))
                                 {
@@ -161,6 +166,11 @@ namespace DWDN_Script.Client.Network
                             TrySetServerEntryAddress(entry, originalAddress);
                         }
                     }
+                }
+
+                if (!IsActive)
+                {
+                    _hasOverriddenServerEntries = false;
                 }
             }
             catch

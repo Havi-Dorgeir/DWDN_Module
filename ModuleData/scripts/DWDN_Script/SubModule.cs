@@ -232,12 +232,6 @@ namespace DWDN_Script
                     mission.AddMissionBehavior(new DWDN_InputBehavior());
                 }
 
-                if (mission.GetMissionBehavior<DWDN_MinstrelAudioBehavior>() == null)
-                {
-                    mission.AddMissionBehavior(new DWDN_MinstrelAudioBehavior());
-                }
-
-
             }
 #endif
         }

@@ -6,6 +6,19 @@ using System.IO;
 
 namespace DWDN_Script.Client.Audio
 {
+    public sealed class DWDN_MinstrelTrackInfo
+    {
+        public string Id { get; internal set; }
+        public string Title { get; internal set; }
+        public string RelativeFile { get; internal set; }
+        public string FullPath { get; internal set; }
+        public int Program { get; internal set; }
+        public bool OverrideProgram { get; internal set; }
+        public float Volume { get; internal set; }
+        public bool Loop { get; internal set; }
+        public DWDN_MidiSong Song { get; internal set; }
+    }
+
     public sealed class DWDN_CustomMidiEntry
     {
         public string Id { get; internal set; }
@@ -210,7 +223,7 @@ namespace DWDN_Script.Client.Audio
 
         public static DWDN_CustomMidiLoadResult TryLoadTrack(
             string filePath,
-            int program = DWDN_MinstrelPlaylist.DefaultLuteProgram,
+            int program = DWDN_MinstrelConstants.DefaultLuteProgram,
             bool loop = false)
         {
             if (string.IsNullOrEmpty(filePath))

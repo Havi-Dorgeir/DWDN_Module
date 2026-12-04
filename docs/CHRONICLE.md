@@ -2995,3 +2995,21 @@ if (this._isInWeaponCameraMode)
 
 - Генератор Tools/build_mandolin_lute_bank.py сохраняет 74 имени звуков и формат OGG Vorbis, моно, 44,1 кГц. MIDI 48–50 используют два слоя гитары, MIDI 51–54 используют транспонированную мандолину G3, MIDI 55–84 используют исходные ноты мандолины. Для мандолины оба слоя основаны на щипках piano, так как forte доступно только в tremolo.
 - Все файлы декодированы через soundfile без клиппинга. Проверены SHA-256 в клиенте и обоих зеркалах Dedicated Server.
+
+---
+
+### Сессия 2026-12-04 — Аудит и очистка ветки Менестреля (eat/abmenestrel) перед слиянием в development
+
+- **Релизный пайплайн и ассеты (.github/workflows/release.yml, AssetPackages/):**
+  1. Добавлено копирование ModuleSounds/ и AssetPackages/ в .github/workflows/release.yml + проверки наличия AssetPackages/dwdn_lute_clips.tpac, ModuleData/module_sounds.xml, сэмплов ModuleSounds/dwdn_lute|dwdn_horn и MIDI-треков.
+  2. Сгенерирован и добавлен в репозиторий AssetPackages/dwdn_lute_clips.tpac (157 КБ, метаданные 3 клипов лютни без кейфреймов), на который ссылается ModuleData/action_sets.xml.
+- **Удаление мёртвого кода и бинарников FluidSynth (~29.7 МБ):**
+  1. Поскольку DWDN_MinstrelBehavior использует нативный 3D-движок DWDN_Instrument3DSoundPlayer (ModuleSounds/*.ogg), а DWDN_MinstrelAudioBehavior сразу выходил при наличии DWDN_MinstrelBehavior, удалены неиспользуемые DWDN_Minstrel.sf2, libfluidsynth-3.dll, sndfile.dll, битый ModuleData/minstrel_playlist.xml (ссылавшийся на несуществующие MIDI) и 5 неиспользуемых C#-файлов FluidSynth/AudioMixer.
+  2. DWDN_MinstrelTrackInfo перенесён в DWDN_MinstrelCustomMidiCatalog.cs для сохранения совместимости с загрузкой пользовательских MIDI.
+  3. Обновлены DWDN_Script.csproj, SubModule.cs, sync_all.ps1, Tools/MechanicsTester (MinstrelAudioTestSuite теперь проверяет нативный банк .ogg, ASCII-имена MIDI и наличие dwdn_lute_clips.tpac).
+- **ASCII-имена MIDI и оптимизация DWDN_LocalHostRedirector:**
+  1. 10 кириллических .mid-файлов в ModuleData/Audio/midi/lute/ переименованы в ASCII-ключи словаря LuteTitles (Common/Minstrel/DWDN_MinstrelPlaylist.cs), что защищает сборку zip на Linux и активирует русские названия в меню.
+  2. В DWDN_LocalHostRedirector.Tick() добавлен быстрый выход при !IsActive && !_hasOverriddenServerEntries.
+- **Верификация:** Client (
+et472) и Server (
+et8.0) — 0 ошибок, 0 предупреждений; MechanicsTester --cli — 71/71 PASSED.
