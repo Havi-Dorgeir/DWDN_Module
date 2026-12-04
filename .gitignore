@@ -3,7 +3,8 @@
 # ====================================================================
 
 # TaleWorlds Baked, Cached & Temp Packages (exceeds GitHub 100MB limit)
-AssetPackages/
+AssetPackages/*
+!AssetPackages/dwdn_lute_clips.tpac
 RuntimeDataCache/
 *.ptemp
 
