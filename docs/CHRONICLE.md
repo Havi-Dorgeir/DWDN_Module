@@ -2944,3 +2944,72 @@ if (this._isInWeaponCameraMode)
 - **Верификация:** сборка клиента из worktree вне папки игры (`-p:BannerlordDir=...`, 0 ошибок); friendly-error при заведомо неверном пути; `MechanicsTester --cli`: exit 0 (было 3 FAIL на этой машине — два читали устаревшую копию `E:\...\DWDN_TRY`); интеграционный прогон `sync_all.ps1` на temp-раскладке (8/8 проверок копирования, процессы не тронуты); env-override `BANNERLORD_DIR`/`BANNERLORD_SERVER_DIR` подтверждён.
 - **Соглашение (по требованию автора):** комментарии в коде и строки сообщений внутри файлов (консоль/UI, ошибки сборки) — на английском; публикации в GitHub (PR, issues, коммиты, ревью) переводить не нужно. Зафиксировано в README «Соглашения разработки» и AGENTS.md 0.3 п.7; все добавленные в этой задаче строки кода переведены на английский.
 - **Рефакторинг по итогам dotnet-design-pattern-review**: вынесен общий `Tools/DwdnTools.Common/DwdnToolsPaths.cs` (`FindModRoot`/`FindBannerlordDir`/`FindServerBinDir`/`FindNativeRoot`/`ResolveToolOutputDir`) — подключён Link-Compile во все 4 Tools вместо четырёх копий walk-up-логики; `TestEngine.DwdnTryDir` → `ModRootDir`, внедрён seam `TestEngine(Func<string,string?>)` для детерминированных тестов discovery; общий `TestRunner.RunTest` в `TestModels` вместо 7 приватных копий; добавлен `Assert.IsNull`; `ReflectionAbiTestSuite` переведён на `MetadataLoadContext` (пакет `System.Reflection.MetadataLoadContext` 8.0.0) вместо статического `AssemblyResolve` с устаревшим замыканием (тесты рефлексии проходят на net472-библиотеках игры); пустые `catch { }` сужены до `IOException`/`UnauthorizedAccessException`; ModValidator: скан вынесен в `Task.Run` вместо `Application.DoEvents()`, автоскриншот ждёт завершения скана; WeaponCalibrator: ленивое создание output-каталога вместо eager `CreateDirectory` при запуске; PathDiscoveryTestSuite +2 теста (`FindNativeRoot`, `ResolveToolOutputDir`). Механика `MechanicsTester --cli` — exit 0, все тесты зелёные.
+
+---
+
+### Сессия 2026-12-02 — Менестрель Этап 2: FluidSynth, безопасный MIDI-парсер, плейлист и 3D-микшер (`LegendaHack/minstrel-stage2`)
+
+- **Нативные зависимости и SoundFont:**
+  1. `libfluidsynth-3.dll` (906 KB) зависит только от `sndfile.dll` (2.6 MB) и системных Windows DLL (`DSOUND`, `WINMM`, `ole32`, `WS2_32`); `SDL3.dll` для драйверов `wasapi`/`dsound`/`waveout` не требуется. Обе x64 DLL размещены в `bin/Win64_Shipping_Client/` и предзагружаются по полному пути через `LoadLibraryW` в `DWDN_FluidSynthNative`, исключая `DllNotFoundException` при запуске из `Bannerlord\bin\Win64_Shipping_Client`.
+  2. Полный `FluidR3_GM.sf2` (~148.4 MB) превышает лимит GitHub в 100 MB, а `.github/workflows/release.yml` использует `lfs: false`. Поэтому в `.gitignore` добавлен `FluidR3_GM.sf2`, а в `ModuleData/Audio/SoundFonts/DWDN_Minstrel.sf2` (25.00 MB) собран lossless-срез из 15 GM-пресетов (`0, 6, 15, 24, 25, 45, 46, 73, 74, 104–107, 109, 110`) с идентичным побитовым рендером (`max_diff = 0.0`). Резолвер поддерживает опциональный локальный `FluidR3_GM.sf2` с фолбэком на `DWDN_Minstrel.sf2`.
+- **Клиентский аудиодвижок (`#if !SERVER`, `Client/Audio/` и `Client/Behaviors/DWDN_MinstrelAudioBehavior.cs`):**
+  1. `DWDN_FluidSynthEngine` (`IDisposable`) с поддержкой `NoteOn`, `NoteOff`, `ProgramChange`/`program_select` (лютня по умолчанию — GM `24` Nylon String Guitar), `AllNotesOff`, `RenderFloat` и безопасным отказом (лог + сообщение в чат без краша при отсутствии DLL/SF2).
+  2. `DWDN_MidiParser` — автономный C# SMF Type 0/1 парсер (running status, `SetTempo`, точный перевод тиков в секунды) с жёсткими лимитами (1 MB, 64 трека, 200 000 событий) и защитой от битых заголовков (включая дублированный `MTrkMTrk` как в `GreensleevesDuet.mid`).
+  3. `DWDN_MinstrelAudioMixer` — 3D-затухание (`2..28 м`), стерео-панорама (CC#10 по правому вектору камеры) и клиентский лимит до 4 ближайших одновременно звучащих источников на отдельных MIDI-каналах `0..3`.
+  4. Стартовый плейлист из 8 треков (`ModuleData/minstrel_playlist.xml` + `ModuleData/Audio/midi/*.mid`).
+- **Деплой и тесты:** обновлены `sync_all.ps1`, `.github/workflows/release.yml`, добавлена сюита `MinstrelAudioTestSuite` и опция `--play-minstrel` в `Tools/MechanicsTester`, а также `--cli` в `Tools/ModValidator`.
+
+---
+
+### Сессия 2026-12-02 — Менестрель Этап 3: сетевой протокол, `DWDN_MinstrelBehavior`, анимация, клавиатура и меню MIDI (`LegendaHack/minstrel-stage3`)
+
+- **Сетевой протокол и защита сервера (`Common/Minstrel/DWDN_MinstrelLogic.cs`, `Common/Network/DWDN_NetworkMessages.cs`):**
+  1. Добавлены симметричные `GameNetworkMessage`: `RequestMinstrelTrackMessage`, `SyncMinstrelTrackMessage`, `RequestMinstrelNoteBatchMessage`, `SyncMinstrelNoteBatchMessage` (до 16 нот в пакете: `Note`, `Velocity`, `DeltaMs`, `Program`; файлы `.mid` и `.sf2` по сети не передаются).
+  2. На сервере и локальном хосте работает `DWDN_MinstrelRateLimiter` (~24 ноты/сек NoteOn + приоритет NoteOff, отсечение спама), клиентский `DWDN_MinstrelNoteBatcher` (окно 75 мс или порог 12–16 нот) и фильтрация рассылки в радиусе ~35 м (`42 м` гистерезис выхода).
+- **Поведение и прямая анимация (`Common/Behaviors/DWDN_MinstrelBehavior.cs`, `SubModule.cs`):**
+  1. Боевые статы (`AgentDrivenProperties`) не изменяются, конфликта с `DWDN_BannerAuraBehavior` нет.
+  2. Игра разрешена только живому гуманоиду с `dwdn_minstrel_lute` в руках (без использования другого объекта); при смене оружия, падении или смерти музыка и анимация немедленно останавливаются.
+  3. На клиенте (`#if !SERVER`) через `Agent.SetActionChannel(1, ...)` включается `act_play_oud_stand` (с фолбэками `act_play_guitar_play_loop` / `act_play_guitar_play` / `act_play_guitar_idle`) без блокировки камеры/движения и с возвратом в `ActionIndexCache.act_none` при остановке.
+- **Управление и UI (`DWDN_InputBehavior.cs`, `Client/Audio/`, `Client/UI/`, `GUI/Prefabs/`):**
+  1. Компактный HUD (`DWDN_MinstrelHUD.xml`) и меню выбора музыки (`DWDN_MinstrelMenu.xml`) с 8 встроенными треками и безопасным сканированием `.mid` из `Documents\Mount and Blade II Bannerlord\DWDN_Midi\` и `ModuleData\Audio\CustomMidi\`.
+  2. Горячие клавиши при лютне в руках: `[P]` играть/стоп, `[O]` след. трек, `[L]` меню музыки, `[K]` режим клавиатуры (LuteMod 2 октавы `Z..M` и `Q..I`, сдвиг октавы `[` / `]` или `-` / `=`), `[Esc]` закрытие меню/выход из режима клавиатуры с корректным сбросом фокуса и курсора.
+- **Тесты и сборка:** добавлена сюита `MinstrelGameplayTestSuite` в `Tools/MechanicsTester` (6/6 тестов), `Test_Reflection_Target_Agent_SetActionChannel` в `ReflectionAbiTestSuite`, пересобран `DWDN_Script.dll` (`Release`), проверена условная компиляция `SERVER`, прогнаны `MechanicsTester --cli` и `ModValidator --cli`.
+
+### Сессия 2026-12-02 — Менестрель, этап 2B
+
+- Банк 3D-звуков содержит 74 сэмпла лютни из пресета Nylon String Guitar (банк 0, программа 24) и 25 сэмплов горна с аддитивным синтезом. Генератор `Tools/render_instrument_bank.py` также создаёт `ModuleData/module_sounds.xml`.
+- Селектор сохраняет бас и мелодию лютни, отдаёт оставшиеся слоты нотам с наибольшей velocity и оставляет горну одну ноту на MIDI-тик. 3D-плеер кэширует ID событий и подготавливает расписание при запуске трека.
+
+### Сессия 2026-12-03 — Репертуар лютни
+
+- 10 записей ПрушковцаЪ транскрибированы Basic Pitch ONNX. Вместе с Greensleeves каталог содержит 11 треков MIDI 0, канал 0, программа 24, диапазон 48–84, до пяти одновременных нот. Латинские ID берутся из имён файлов, русские заголовки хранит общий плейлист.
+- Обе сборки Release прошли с 0 ошибками, MechanicsTester прошёл 64/64 теста. Старые MIDI лютни удалены из обеих серверных копий до синхронизации, после неё проверены SHA-256 всех 11 треков и четырёх сигналов горна.
+
+### Лютня на Spine1 и переходы по X (03.12.2026)
+
+- Лютня использует локальный кадр из Native `props_other.xml` прямо на меше. Для обоих оружейных режимов сохранён обычный хват. Ноги работают через нейтральные idles, а анимации менестреля идут на канале 1.
+- Сборка и синхронизация создают `dwdn_lute_clips.tpac` из установленных дорожек Native через `Tools/Build-LuteClips.ps1`. Штатные клипы содержали `ignore_all_collisions` и `cyclic`, а возврат также содержал `lock_movement` и `enforce_all`. Канал 1 освобождается при возврате на 80% и при прерывании по урону.
+- Серверные сборки исключают визуальный меш тележки. Проверка полного IL показала ноль ссылок на запрещённые API. Сборки и 68 тестов прошли, а SHA-256 совпали в зеркалах Dedicated Server.
+
+### Студийный банк лютни (03.12.2026)
+
+- Генератор Tools/build_mandolin_lute_bank.py сохраняет 74 имени звуков и формат OGG Vorbis, моно, 44,1 кГц. MIDI 48–50 используют два слоя гитары, MIDI 51–54 используют транспонированную мандолину G3, MIDI 55–84 используют исходные ноты мандолины. Для мандолины оба слоя основаны на щипках piano, так как forte доступно только в tremolo.
+- Все файлы декодированы через soundfile без клиппинга. Проверены SHA-256 в клиенте и обоих зеркалах Dedicated Server.
+
+---
+
+### Сессия 2026-12-04 — Аудит и очистка ветки Менестреля (eat/abmenestrel) перед слиянием в development
+
+- **Релизный пайплайн и ассеты (.github/workflows/release.yml, AssetPackages/):**
+  1. Добавлено копирование ModuleSounds/ и AssetPackages/ в .github/workflows/release.yml + проверки наличия AssetPackages/dwdn_lute_clips.tpac, ModuleData/module_sounds.xml, сэмплов ModuleSounds/dwdn_lute|dwdn_horn и MIDI-треков.
+  2. Сгенерирован и добавлен в репозиторий AssetPackages/dwdn_lute_clips.tpac (157 КБ, метаданные 3 клипов лютни без кейфреймов), на который ссылается ModuleData/action_sets.xml.
+- **Удаление мёртвого кода и бинарников FluidSynth (~29.7 МБ):**
+  1. Поскольку DWDN_MinstrelBehavior использует нативный 3D-движок DWDN_Instrument3DSoundPlayer (ModuleSounds/*.ogg), а DWDN_MinstrelAudioBehavior сразу выходил при наличии DWDN_MinstrelBehavior, удалены неиспользуемые DWDN_Minstrel.sf2, libfluidsynth-3.dll, sndfile.dll, битый ModuleData/minstrel_playlist.xml (ссылавшийся на несуществующие MIDI) и 5 неиспользуемых C#-файлов FluidSynth/AudioMixer.
+  2. DWDN_MinstrelTrackInfo перенесён в DWDN_MinstrelCustomMidiCatalog.cs для сохранения совместимости с загрузкой пользовательских MIDI.
+  3. Обновлены DWDN_Script.csproj, SubModule.cs, sync_all.ps1, Tools/MechanicsTester (MinstrelAudioTestSuite теперь проверяет нативный банк .ogg, ASCII-имена MIDI и наличие dwdn_lute_clips.tpac).
+- **ASCII-имена MIDI и оптимизация DWDN_LocalHostRedirector:**
+  1. 10 кириллических .mid-файлов в ModuleData/Audio/midi/lute/ переименованы в ASCII-ключи словаря LuteTitles (Common/Minstrel/DWDN_MinstrelPlaylist.cs), что защищает сборку zip на Linux и активирует русские названия в меню.
+  2. В DWDN_LocalHostRedirector.Tick() добавлен быстрый выход при !IsActive && !_hasOverriddenServerEntries.
+- **Верификация:** Client (
+et472) и Server (
+et8.0) — 0 ошибок, 0 предупреждений; MechanicsTester --cli — 71/71 PASSED.

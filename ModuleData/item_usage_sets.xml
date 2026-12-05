@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<item_usage_sets>
+	<item_usage_set id="dwdn_lute_play">
+		<idles>
+			<idle action="act_idle_unarmed_1" is_left_stance="False" require_free_left_hand="False" />
+			<idle action="act_idle_unarmed_1_left_stance" is_left_stance="True" require_free_left_hand="False" />
+		</idles>
+		<movement_sets>
+			<movement_set id="no_weapon" />
+		</movement_sets>
+		<usages />
+	</item_usage_set>
+	<item_usage_set id="dwdn_horn_play">
+		<idles>
+			<idle action="act_idle_dwdn_horn_play" is_left_stance="False" require_free_left_hand="False" />
+			<idle action="act_idle_dwdn_horn_play" is_left_stance="True" require_free_left_hand="False" />
+		</idles>
+		<movement_sets>
+			<movement_set id="shield" require_left_hand_usage_root_set="shield" />
+			<movement_set id="no_weapon" />
+		</movement_sets>
+		<usages />
+	</item_usage_set>
+</item_usage_sets>

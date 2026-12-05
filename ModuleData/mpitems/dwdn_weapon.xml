@@ -251,4 +251,32 @@
 		</ItemComponent>
 		<Flags />
 	</Item>
+
+	<!-- Minstrel Lute -->
+	<Item multiplayer_item="true" id="dwdn_minstrel_lute" name="{=*}Лютня" body_name="bo_musical_instrument_oud" recalculate_body="false" mesh="musical_instrument_oud" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="1.5" appearance="1" Type="OneHandedWeapon" item_holsters="abdomen_left">
+		<ItemComponent>
+			<Weapon weapon_class="Mace" weapon_balance="100" thrust_speed="78" speed_rating="97" missile_speed="0" weapon_length="67" swing_damage="10" swing_damage_type="Blunt" item_usage="onehanded_block_shield_swing" physics_material="wood_weapon" position="0.07, 0, 0.08" rotation="0, -90, 0">
+				<WeaponFlags MeleeWeapon="true" />
+			</Weapon>
+			<!-- ItemR grip calibrated on the standing minstrel at 25% of act_play_oud_stand. Rotation is in degrees. -->
+			<Weapon weapon_class="Mace" weapon_balance="100" thrust_speed="0" speed_rating="97" missile_speed="0" weapon_length="67" swing_damage="0" swing_damage_type="Blunt" item_usage="dwdn_lute_play" physics_material="wood_weapon" position="-0.10539015, -0.15238393, 0.46049002" rotation="-15.946553, 94.540651, 107.534212">
+				<WeaponFlags MeleeWeapon="true" />
+			</Weapon>
+		</ItemComponent>
+		<Flags CanBePickedUpFromCorpse="false" />
+	</Item>
+
+	<!-- War Horn -->
+	<Item multiplayer_item="true" id="dwdn_war_horn" name="{=*}Боевой горн" body_name="bo_musical_instrument_cornu" recalculate_body="false" mesh="drinking_horn" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="1.0" appearance="1" Type="OneHandedWeapon" item_holsters="mace_right_hip:sword_left_hip">
+		<ItemComponent>
+			<Weapon weapon_class="Mace" weapon_balance="100" thrust_speed="78" speed_rating="97" missile_speed="0" weapon_length="45" swing_damage="5" swing_damage_type="Blunt" item_usage="onehanded_block_shield_swing" physics_material="wood_weapon" position="0.02, 0.06, 0.04" rotation="-10, 0, 15">
+				<WeaponFlags MeleeWeapon="true" />
+			</Weapon>
+			<!-- Grip offsets for drinking_horn in the playing pose. -->
+			<Weapon weapon_class="Mace" weapon_balance="100" thrust_speed="0" speed_rating="97" missile_speed="0" weapon_length="45" swing_damage="0" swing_damage_type="Blunt" item_usage="dwdn_horn_play" physics_material="wood_weapon" position="0.08, 0.11, 0.10" rotation="-25, 82, 18">
+				<WeaponFlags MeleeWeapon="true" />
+			</Weapon>
+		</ItemComponent>
+		<Flags CanBePickedUpFromCorpse="false" />
+	</Item>
 </Items>

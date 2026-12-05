@@ -63,7 +63,9 @@ jobs:
 
           cp SubModule.xml "$STAGE/"
           [ -d Assets ] && cp -r Assets "$STAGE/"
+          [ -d AssetPackages ] && cp -r AssetPackages "$STAGE/"
           [ -d GUI ] && cp -r GUI "$STAGE/"
+          [ -d ModuleSounds ] && cp -r ModuleSounds "$STAGE/"
           [ -d Shaders ] && cp -r Shaders "$STAGE/"
 
           if [ -d bin ]; then
@@ -75,6 +77,20 @@ jobs:
             cp -r ModuleData "$STAGE/"
             rm -rf "$STAGE/ModuleData/scripts"
           fi
+
+          # Verify Minstrel native 3D sound bank, MIDI tracks, and lute animation clips
+          for required in \
+            "$STAGE/AssetPackages/dwdn_lute_clips.tpac" \
+            "$STAGE/ModuleData/module_sounds.xml" \
+            "$STAGE/ModuleSounds/dwdn_lute/note_60_loud.ogg" \
+            "$STAGE/ModuleSounds/dwdn_horn/note_60.ogg" \
+            "$STAGE/ModuleData/Audio/midi/lute/greensleeves.mid" \
+            "$STAGE/ModuleData/Audio/midi/horn/01_charge.mid"; do
+            if [ ! -f "$required" ]; then
+              echo "::error::Missing required Minstrel asset in release stage: $required"
+              exit 1
+            fi
+          done
 
           (cd release_dist && zip -r "../${{ steps.meta.outputs.archive }}" DWDN_TRY)
           ls -lh "${{ steps.meta.outputs.archive }}"

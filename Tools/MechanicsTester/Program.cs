@@ -19,11 +19,12 @@ namespace DWDN_MechanicsTester
             bool isCli = false;
             bool isJson = false;
 
-            foreach (var arg in args)
+            for (int i = 0; i < args.Length; i++)
             {
+                string arg = args[i];
                 if (arg.Equals("--cli", StringComparison.OrdinalIgnoreCase) || arg.Equals("-c", StringComparison.OrdinalIgnoreCase))
                     isCli = true;
-                if (arg.Equals("--json", StringComparison.OrdinalIgnoreCase) || arg.Equals("-j", StringComparison.OrdinalIgnoreCase))
+                else if (arg.Equals("--json", StringComparison.OrdinalIgnoreCase) || arg.Equals("-j", StringComparison.OrdinalIgnoreCase))
                 {
                     isCli = true;
                     isJson = true;

@@ -300,6 +300,7 @@ namespace DWDN_Script.Common.Duchies
             sotnik.AllowedWeaponsSlot0.AddRange(new[] { "mp_battania_noble_sword", "mp_vlandia_cavalry_sword", "mp_sturgia_heavy_axe", "mp_battnia_heavy_mace" });
             sotnik.AllowedWeaponsSlot1.AddRange(new[] { "zbroyniy_shield_silver1", "zbroyniy_shield1", "" });
             sotnik.AllowedWeaponsSlot2.AddRange(new[] { "mp_western_long_spear", "" });
+            sotnik.AllowedWeaponsSlot3.AddRange(new[] { "dwdn_war_horn", "" });
             sotnik.DefaultLoadout = sotnik.CreateDefaultLoadout(banreich.Id);
             banreich.Classes.Add(sotnik);
 
@@ -337,6 +338,22 @@ namespace DWDN_Script.Common.Duchies
             bannerman.AllowedWeaponsSlot1.AddRange(new[] { "dwdn_banner1" });
             bannerman.DefaultLoadout = bannerman.CreateDefaultLoadout(banreich.Id);
             banreich.Classes.Add(bannerman);
+
+            // 7.1 Minstrel (Stage 1: outfit + lute, no buffs or team limit)
+            var minstrel = new DWDN_ClassDefinition(
+                "mp_Minstrel",
+                "Менестрель",
+                "Бродячий музыкант и менестрель с лютней.",
+                "mp_Minstrel_hero"
+            );
+            minstrel.AllowedHelmets.AddRange(new[] { "" });
+            minstrel.AllowedCapes.AddRange(new[] { "archer_scarf" });
+            minstrel.AllowedBodyArmors.AddRange(new[] { "ratay_overcoat" });
+            minstrel.AllowedGloves.AddRange(new[] { "" });
+            minstrel.AllowedLegs.AddRange(new[] { "ratay_hose" });
+            minstrel.AllowedWeaponsSlot0.AddRange(new[] { "dwdn_minstrel_lute" });
+            minstrel.DefaultLoadout = minstrel.CreateDefaultLoadout(banreich.Id);
+            banreich.Classes.Add(minstrel);
 
             // 7. Стрелок (Объединенный класс лучников и арбалетчиков)
             var marksman = new DWDN_ClassDefinition(
@@ -496,6 +513,7 @@ namespace DWDN_Script.Common.Duchies
             king.AllowedWeaponsSlot1.AddRange(new[] { "devalds_bastard_sword" });
             king.AllowedWeaponsSlot2.AddRange(new[] { "zbroyniy_shield_silver1" });
             king.AllowedMounts.AddRange(new[] { "mp_battania_horse_war", "" });
+            king.AllowedWeaponsSlot3.AddRange(new[] { "dwdn_war_horn", "" });
             king.DefaultLoadout = king.CreateDefaultLoadout(banreich.Id);
             banreich.Classes.Add(king);
 

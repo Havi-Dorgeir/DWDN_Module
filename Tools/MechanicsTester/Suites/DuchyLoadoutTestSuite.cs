@@ -235,6 +235,151 @@ namespace DWDN_MechanicsTester.Suites
                 Assert.IsTrue(wdText.Contains("id=\"dwdn_ratay_falchion_blade\""), "dwdn_ratay_falchion_blade отсутствует в weapon_descriptions.xml (PrimaryWeapon будет null!)");
             });
 
+            RunTest(suite, "Test_Minstrel_Class_Registration_And_Loadout", () =>
+            {
+                Assert.IsTrue(File.Exists(duchyManagerPath), $"DWDN_DuchyManager.cs not found: {duchyManagerPath}");
+                string content = File.ReadAllText(duchyManagerPath);
+
+                // 1. Minstrel registered in DWDN_DuchyManager fallback after mp_Bannerman
+                Assert.IsTrue(content.Contains("\"mp_Minstrel\""), "Class mp_Minstrel must be registered in DWDN_DuchyManager.cs");
+                Assert.IsTrue(content.Contains("\"mp_Minstrel_hero\""), "mp_Minstrel must reference mp_Minstrel_hero");
+                int bannermanIdx = content.IndexOf("\"mp_Bannerman\"");
+                int minstrelIdx = content.IndexOf("\"mp_Minstrel\"");
+                Assert.IsTrue(bannermanIdx != -1 && minstrelIdx > bannermanIdx, "mp_Minstrel should be registered alongside support classes in banreich");
+
+                Assert.IsTrue(content.Contains("minstrel.AllowedCapes.AddRange(new[] { \"archer_scarf\" })"), "Minstrel must use archer_scarf cape");
+                Assert.IsTrue(content.Contains("minstrel.AllowedBodyArmors.AddRange(new[] { \"ratay_overcoat\" })"), "Minstrel must use ratay_overcoat body armor");
+                Assert.IsTrue(content.Contains("minstrel.AllowedLegs.AddRange(new[] { \"ratay_hose\" })"), "Minstrel must use ratay_hose legs");
+                Assert.IsTrue(content.Contains("minstrel.AllowedWeaponsSlot0.AddRange(new[] { \"dwdn_minstrel_lute\" })"), "Minstrel must have dwdn_minstrel_lute in Weapon0");
+
+                string dir = Path.GetDirectoryName(duchyManagerPath) ?? "";
+                while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "SubModule.xml")))
+                {
+                    dir = Path.GetDirectoryName(dir) ?? "";
+                }
+                string moduleDataDir = Path.Combine(dir, "ModuleData");
+
+                // 2. mpclassdivisions.xml registration (no perks/buffs)
+                var classDoc = new System.Xml.XmlDocument();
+                classDoc.Load(Path.Combine(moduleDataDir, "mpclassdivisions.xml"));
+                var divNode = classDoc.SelectSingleNode("//MPClassDivision[@id='mp_Minstrel']") as System.Xml.XmlElement;
+                Assert.IsNotNull(divNode, "mp_Minstrel must exist in mpclassdivisions.xml");
+                Assert.AreEqual("mp_Minstrel_hero", divNode!.GetAttribute("hero"), "mp_Minstrel hero mismatch");
+                Assert.AreEqual("mp_Minstrel_troop", divNode.GetAttribute("troop"), "mp_Minstrel troop mismatch");
+                Assert.IsNull(divNode.SelectSingleNode(".//Perk"), "Stage 1 mp_Minstrel must not define perks/buffs");
+
+                // 3. mpcharacters.xml registration (hero & troop)
+                var charDoc = new System.Xml.XmlDocument();
+                charDoc.Load(Path.Combine(moduleDataDir, "mpcharacters.xml"));
+                foreach (string charId in new[] { "mp_Minstrel_hero", "mp_Minstrel_troop" })
+                {
+                    var npc = charDoc.SelectSingleNode($"//NPCCharacter[@id='{charId}']") as System.Xml.XmlElement;
+                    Assert.IsNotNull(npc, $"{charId} must exist in mpcharacters.xml");
+                    Assert.AreEqual("Culture.dwdn", npc!.GetAttribute("culture"), $"{charId} must use Culture.dwdn");
+                    Assert.AreEqual("Infantry", npc.GetAttribute("default_group"), $"{charId} must be Infantry");
+                    Assert.IsNotNull(npc.SelectSingleNode(".//equipment[@slot='Cape' and @id='Item.archer_scarf']"), $"{charId} missing Cape Item.archer_scarf");
+                    Assert.IsNotNull(npc.SelectSingleNode(".//equipment[@slot='Body' and @id='Item.ratay_overcoat']"), $"{charId} missing Body Item.ratay_overcoat");
+                    Assert.IsNotNull(npc.SelectSingleNode(".//equipment[@slot='Leg' and @id='Item.ratay_hose']"), $"{charId} missing Leg Item.ratay_hose");
+                    Assert.IsNotNull(npc.SelectSingleNode(".//equipment[@slot='Item0' and @id='Item.dwdn_minstrel_lute']"), $"{charId} missing Item0 Item.dwdn_minstrel_lute");
+                    Assert.IsNull(npc.SelectSingleNode(".//equipment[@slot='Head']"), $"{charId} must have no Head equipment");
+                    Assert.IsNull(npc.SelectSingleNode(".//equipment[@slot='Gloves']"), $"{charId} must have no Gloves equipment");
+                    Assert.IsNull(npc.SelectSingleNode(".//equipment[@slot='Horse']"), $"{charId} must have no Horse equipment");
+                }
+
+                // 4. dwdn_loadouts.xml registration
+                var loadoutsDoc = new System.Xml.XmlDocument();
+                loadoutsDoc.Load(Path.Combine(moduleDataDir, "dwdn_loadouts.xml"));
+                var xmlMinstrel = loadoutsDoc.SelectSingleNode("//Duchy[@id='banreich']/Class[@id='mp_Minstrel' and @enabled='true']");
+                Assert.IsNotNull(xmlMinstrel, "mp_Minstrel must be enabled in banreich inside dwdn_loadouts.xml");
+                Assert.IsNotNull(xmlMinstrel!.SelectSingleNode("Slot[@target='Cape']/Item[@id='archer_scarf']"), "dwdn_loadouts.xml missing archer_scarf");
+                Assert.IsNotNull(xmlMinstrel.SelectSingleNode("Slot[@target='Body']/Item[@id='ratay_overcoat']"), "dwdn_loadouts.xml missing ratay_overcoat");
+                Assert.IsNotNull(xmlMinstrel.SelectSingleNode("Slot[@target='Legs']/Item[@id='ratay_hose']"), "dwdn_loadouts.xml missing ratay_hose");
+                Assert.IsNotNull(xmlMinstrel.SelectSingleNode("Slot[@target='Weapon0']/Item[@id='dwdn_minstrel_lute']"), "dwdn_loadouts.xml missing dwdn_minstrel_lute");
+            });
+
+            RunTest(suite, "Test_Minstrel_Lute_Item_And_Sanitization", () =>
+            {
+                string dir = Path.GetDirectoryName(duchyManagerPath) ?? "";
+                while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "SubModule.xml")))
+                {
+                    dir = Path.GetDirectoryName(dir) ?? "";
+                }
+                string weaponXmlPath = Path.Combine(dir, "ModuleData", "mpitems", "dwdn_weapon.xml");
+                Assert.IsTrue(File.Exists(weaponXmlPath), $"dwdn_weapon.xml not found: {weaponXmlPath}");
+
+                var weaponDoc = new System.Xml.XmlDocument();
+                weaponDoc.Load(weaponXmlPath);
+                var lute = weaponDoc.SelectSingleNode("//Item[@id='dwdn_minstrel_lute']") as System.Xml.XmlElement;
+                Assert.IsNotNull(lute, "dwdn_minstrel_lute must be declared in dwdn_weapon.xml");
+                Assert.AreEqual("true", lute!.GetAttribute("multiplayer_item"), "dwdn_minstrel_lute must be multiplayer_item='true'");
+                Assert.AreEqual("musical_instrument_oud", lute.GetAttribute("mesh"), "dwdn_minstrel_lute must use native mesh musical_instrument_oud");
+                Assert.AreEqual("OneHandedWeapon", lute.GetAttribute("Type"), "dwdn_minstrel_lute must be OneHandedWeapon (not Banner, to prevent aura buffs)");
+                Assert.IsNotNull(lute.SelectSingleNode("./ItemComponent/Weapon"), "dwdn_minstrel_lute must define ItemComponent/Weapon so PrimaryWeapon is non-null in DWDN_ServerLoadoutBehavior");
+
+                // Verify whitelist sanitization for mp_Minstrel
+                var minstrel = new MockClassDef
+                {
+                    Id = "mp_Minstrel",
+                    Name = "Менестрель",
+                    CharacterId = "mp_Minstrel_hero"
+                };
+                minstrel.AllowedHelmets.Add("");
+                minstrel.AllowedCapes.Add("archer_scarf");
+                minstrel.AllowedBodyArmors.Add("ratay_overcoat");
+                minstrel.AllowedGloves.Add("");
+                minstrel.AllowedLegs.Add("ratay_hose");
+                minstrel.AllowedWeapons0.Add("dwdn_minstrel_lute");
+
+                Assert.IsTrue(minstrel.ValidateItem(0, "dwdn_minstrel_lute"), "Lute must be allowed in Weapon0");
+                Assert.IsTrue(minstrel.ValidateItem(10, ""), "Empty helmet slot must be allowed");
+                Assert.IsTrue(minstrel.ValidateItem(11, "ratay_overcoat"), "ratay_overcoat must be allowed in Body");
+                Assert.IsTrue(minstrel.ValidateItem(12, "ratay_hose"), "ratay_hose must be allowed in Legs");
+                Assert.IsTrue(minstrel.ValidateItem(13, ""), "Empty gloves slot must be allowed");
+                Assert.IsTrue(minstrel.ValidateItem(14, "archer_scarf"), "archer_scarf must be allowed in Cape");
+
+                Assert.IsFalse(minstrel.ValidateItem(0, "dwdn_banner1"), "Banner must be rejected in Minstrel Weapon0");
+                Assert.IsFalse(minstrel.ValidateItem(0, "mp_vlandian_heavy_lance"), "Lance must be rejected in Minstrel Weapon0");
+                Assert.IsFalse(minstrel.ValidateItem(10, "ratay_kettle_bare"), "Helmet must be rejected for Minstrel");
+                Assert.IsFalse(minstrel.ValidateItem(13, "plate_gauntlet"), "Gloves must be rejected for Minstrel");
+            });
+
+            RunTest(suite, "Test_Minstrel_ActionSet_Animations_Forwarded", () =>
+            {
+                string dir = Path.GetDirectoryName(duchyManagerPath) ?? "";
+                while (!string.IsNullOrEmpty(dir) && !File.Exists(Path.Combine(dir, "SubModule.xml")))
+                {
+                    dir = Path.GetDirectoryName(dir) ?? "";
+                }
+                string moduleDataDir = Path.Combine(dir, "ModuleData");
+
+                var mbprojDoc = new System.Xml.XmlDocument();
+                mbprojDoc.Load(Path.Combine(moduleDataDir, "project.mbproj"));
+                var actionSetsFile = mbprojDoc.SelectSingleNode("/base/file[@id='soln_action_sets' and @name='ModuleData/action_sets.xml']");
+                Assert.IsNotNull(actionSetsFile, "project.mbproj must register <file id='soln_action_sets' name='ModuleData/action_sets.xml' .../>");
+
+                var actionSetsDoc = new System.Xml.XmlDocument();
+                actionSetsDoc.Load(Path.Combine(moduleDataDir, "action_sets.xml"));
+                var warriorSet = actionSetsDoc.SelectSingleNode("/action_sets/action_set[@id='as_human_warrior']");
+                Assert.IsNotNull(warriorSet, "action_sets.xml must extend as_human_warrior");
+
+                foreach (string actionType in new[]
+                {
+                    "act_play_oud_stand",
+                    "act_play_guitar_start",
+                    "act_play_guitar_play",
+                    "act_play_guitar_play_loop",
+                    "act_play_guitar_end",
+                    "act_play_guitar_idle",
+                    "act_musician_equip_stand",
+                    "act_musician_idle_stand_calm",
+                    "act_musician_idle_stand_active",
+                    "act_musician_idle_stand_cheerful"
+                })
+                {
+                    Assert.IsNotNull(warriorSet!.SelectSingleNode($"action[@type='{actionType}']"), $"Missing forwarded action '{actionType}' in as_human_warrior");
+                }
+            });
+
             sw.Stop();
             suite.DurationMs = sw.Elapsed.TotalMilliseconds;
             return suite;

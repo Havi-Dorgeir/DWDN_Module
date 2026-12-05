@@ -20,12 +20,36 @@ namespace ModValidator
             CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
             CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
 
+            bool isCli = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i].Equals("--screenshot", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
                     ScreenshotPath = args[i + 1];
                 }
+                else if (args[i].Equals("--cli", StringComparison.OrdinalIgnoreCase) || args[i].Equals("-c", StringComparison.OrdinalIgnoreCase))
+                {
+                    isCli = true;
+                }
+            }
+
+            if (isCli)
+            {
+                string modRoot = DwdnTools.Common.DwdnToolsPaths.FindModRoot(AppDomain.CurrentDomain.BaseDirectory)
+                                 ?? Directory.GetCurrentDirectory();
+                string? gameDir = DwdnTools.Common.DwdnToolsPaths.FindBannerlordDir(modRoot, Environment.GetEnvironmentVariable("BANNERLORD_DIR"));
+                string modulesRoot = !string.IsNullOrEmpty(gameDir)
+                    ? Path.Combine(gameDir, "Modules")
+                    : (Directory.GetParent(modRoot)?.FullName ?? modRoot);
+
+                var report = ValidatorEngine.RunFullScan(modRoot, modulesRoot);
+                Console.WriteLine($"[ModValidator CLI] Errors={report.ErrorCount} Warnings={report.WarningCount} Pass={report.PassCount} Elapsed={report.ElapsedMs}ms");
+                foreach (var issue in report.Issues.Where(x => x.Severity != DiagSeverity.Pass))
+                {
+                    Console.WriteLine($"  [{issue.Severity}] {issue.Code}: {issue.Summary}");
+                }
+                Environment.ExitCode = report.ErrorCount == 0 ? 0 : 1;
+                return;
             }
 
             Application.EnableVisualStyles();

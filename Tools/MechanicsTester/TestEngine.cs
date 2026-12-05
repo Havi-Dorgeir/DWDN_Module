@@ -67,46 +67,58 @@ namespace DWDN_MechanicsTester
             logger?.Invoke("================================================================================");
 
             // 1. Сюита Сетевых пакетов
-            logger?.Invoke("\n[1/7] Running NetworkTestSuite...");
+            logger?.Invoke("\n[1/8] Running NetworkTestSuite...");
             var netSuite = NetworkTestSuite.Run();
             report.Suites.Add(netSuite);
             LogSuite(logger, netSuite);
 
             // 2. Сюита Лодаутов и Античита
-            logger?.Invoke("\n[2/7] Running DuchyLoadoutTestSuite...");
+            logger?.Invoke("\n[2/8] Running DuchyLoadoutTestSuite...");
             var loadoutSuite = DuchyLoadoutTestSuite.Run(DuchyManagerPath);
             report.Suites.Add(loadoutSuite);
             LogSuite(logger, loadoutSuite);
 
             // 3. Сюита Тактической Ауры и Второго дыхания
-            logger?.Invoke("\n[3/7] Running BannerAuraTestSuite...");
+            logger?.Invoke("\n[3/8] Running BannerAuraTestSuite...");
             var auraSuite = BannerAuraTestSuite.Run();
             report.Suites.Add(auraSuite);
             LogSuite(logger, auraSuite);
 
             // 4. Сюита Походной Артиллерийской Упряжки
-            logger?.Invoke("\n[4/7] Running ArtilleryTrainTestSuite...");
+            logger?.Invoke("\n[4/8] Running ArtilleryTrainTestSuite...");
             var artySuite = ArtilleryTrainTestSuite.Run();
             report.Suites.Add(artySuite);
             LogSuite(logger, artySuite);
 
             // 5. Сюита ABI и Рефлексии движка
-            logger?.Invoke("\n[5/7] Running ReflectionAbiTestSuite...");
+            logger?.Invoke("\n[5/8] Running ReflectionAbiTestSuite...");
             var abiSuite = ReflectionAbiTestSuite.Run(ClientBinDir, ServerBinDir, ModClientDll, ModServerDll);
             report.Suites.Add(abiSuite);
             LogSuite(logger, abiSuite);
 
             // 6. Admin Tools & moderation suite
-            logger?.Invoke("\n[6/7] Running AdminToolsTestSuite...");
+            logger?.Invoke("\n[6/8] Running AdminToolsTestSuite...");
             var adminSuite = AdminToolsTestSuite.Run();
             report.Suites.Add(adminSuite);
             LogSuite(logger, adminSuite);
 
             // 7. Build-path discovery suite (clone in any folder, issue #3)
-            logger?.Invoke("\n[7/7] Running PathDiscoveryTestSuite...");
+            logger?.Invoke("\n[7/8] Running PathDiscoveryTestSuite...");
             var pathSuite = PathDiscoveryTestSuite.Run();
             report.Suites.Add(pathSuite);
             LogSuite(logger, pathSuite);
+
+            // 8. Minstrel FluidSynth, MIDI & 3D Audio Mixer suite
+            logger?.Invoke("\n[8/9] Running MinstrelAudioTestSuite...");
+            var minstrelSuite = MinstrelAudioTestSuite.Run(ModRootDir);
+            report.Suites.Add(minstrelSuite);
+            LogSuite(logger, minstrelSuite);
+
+            // 9. Minstrel Gameplay, Rate-Limiter, Keyboard & Custom MIDI suite
+            logger?.Invoke("\n[9/9] Running MinstrelGameplayTestSuite...");
+            var minstrelGameplaySuite = MinstrelGameplayTestSuite.Run(ModRootDir);
+            report.Suites.Add(minstrelGameplaySuite);
+            LogSuite(logger, minstrelGameplaySuite);
 
             totalSw.Stop();
             report.TotalDurationMs = totalSw.Elapsed.TotalMilliseconds;

@@ -11,6 +11,7 @@ using TaleWorlds.MountAndBlade.Network.Messages;
 using TaleWorlds.MountAndBlade.View.MissionViews;
 using TaleWorlds.ObjectSystem;
 using TaleWorlds.ScreenSystem;
+using DWDN_Script.Common.Behaviors;
 using DWDN_Script.Common.Duchies;
 using DWDN_Script.Common.Network;
 using DWDN_Script.Server.Behaviors;
@@ -26,6 +27,8 @@ namespace DWDN_Script.Client.UI
     /// </summary>
     public class DWDN_SelectionMissionView : MissionView
     {
+        public static DWDN_SelectionMissionView Instance { get; private set; }
+        public bool IsVisible => _visible;
         private GauntletLayer _layer;
         private DWDN_ClassSelectionVM _viewModel;
 
@@ -64,11 +67,13 @@ namespace DWDN_Script.Client.UI
         public DWDN_SelectionMissionView()
         {
             base.ViewOrderPriority = 20;
+            Instance = this;
         }
 
         public override void OnMissionScreenInitialize()
         {
             base.OnMissionScreenInitialize();
+            Instance = this;
 
             var banreich = DWDN_DuchyManager.GetDuchy("banreich");
             if (banreich != null && banreich.Classes.Count > 0)
@@ -171,8 +176,8 @@ namespace DWDN_Script.Client.UI
 
             bool isDwdn = IsLocalPlayerDwdn(myPeer);
 
-            // Переключение меню по клавише M (или U)
-            if (hasTeam && isDwdn && !isEnding && (IsKeyPressed(InputKey.M) || IsKeyPressed(InputKey.U)))
+            // Переключение меню по клавише M (или U), если игрок не в режиме музыкальной клавиатуры Менестреля
+            if (hasTeam && isDwdn && !isEnding && !DWDN_MinstrelBehavior.IsLocalKeyboardPlayActive && (IsKeyPressed(InputKey.M) || IsKeyPressed(InputKey.U)))
             {
                 _manualOpen = !_manualOpen;
                 if (!_manualOpen && _visible)

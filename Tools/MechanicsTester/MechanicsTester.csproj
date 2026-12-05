@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <NoWarn>$(NoWarn);CS8618;CS8625;CS8604;CS8603;CS8600;CS8602</NoWarn>
     <LangVersion>latest</LangVersion>
     <ApplicationTitle>DWDN Mechanics &amp; Logic Test Harness</ApplicationTitle>
     <Version>1.0.0</Version>
@@ -16,6 +17,17 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\DwdnTools.Common\DwdnToolsPaths.cs" Link="Common\DwdnToolsPaths.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Common\Minstrel\DWDN_MidiParser.cs" Link="Minstrel\DWDN_MidiParser.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Audio\DWDN_MinstrelKeyboardMap.cs" Link="Audio\DWDN_MinstrelKeyboardMap.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Audio\DWDN_MinstrelCustomMidiCatalog.cs" Link="Audio\DWDN_MinstrelCustomMidiCatalog.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Network\DWDN_LocalHostConfig.cs" Link="Network\DWDN_LocalHostConfig.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Behaviors\DWDN_LuteVisualState.cs" Link="Minstrel\DWDN_LuteVisualState.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Behaviors\DWDN_HornGrip.cs" Link="Minstrel\DWDN_HornGrip.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Client\Behaviors\DWDN_HornMeshMasks.cs" Link="Minstrel\DWDN_HornMeshMasks.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Common\Minstrel\DWDN_InstrumentProfile.cs" Link="Minstrel\DWDN_InstrumentProfile.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Common\Minstrel\DWDN_InstrumentNoteSelector.cs" Link="Minstrel\DWDN_InstrumentNoteSelector.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Common\Minstrel\DWDN_MinstrelLogic.cs" Link="Minstrel\DWDN_MinstrelLogic.cs" />
+    <Compile Include="..\..\ModuleData\scripts\DWDN_Script\Common\Minstrel\DWDN_MinstrelPlaylist.cs" Link="Minstrel\DWDN_MinstrelPlaylist.cs" />
     <PackageReference Include="System.Reflection.MetadataLoadContext" Version="8.0.0" />
   </ItemGroup>
 </Project>

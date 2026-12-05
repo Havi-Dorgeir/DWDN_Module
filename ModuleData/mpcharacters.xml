@@ -1053,4 +1053,53 @@
 		</Equipments>
 		<Resistances dismount="90" />
 	</NPCCharacter>
+	<!-- Minstrel (Hero & Troop) -->
+	<NPCCharacter id="mp_Minstrel_hero" default_group="Infantry" level="25" name="{=*}Minstrel" occupation="Soldier" culture="Culture.dwdn">
+		<face>
+			<BodyProperties version="4" age="61.23" weight="0.3963" build="0.3951" key="00000000010003000000000000067000000000000000000000000000000000000006660606000000000000000000000000000000000000000000000001180000" />
+			<BodyPropertiesMax version="4" age="91.79" weight="0.6728" build="1" key="0005FC059A0034D0FFFFFFFF887AFFFFFFFEFFFB6FB7FFFFFFFFFFFFFFFFFFFF000FAFFA0FFFFFFF000000000000000000000000000000000000000001680141" />
+		</face>
+		<skills>
+			<skill id="Riding" value="20" />
+			<skill id="OneHanded" value="60" />
+			<skill id="TwoHanded" value="40" />
+			<skill id="Polearm" value="30" />
+			<skill id="Crossbow" value="20" />
+			<skill id="Bow" value="20" />
+			<skill id="Throwing" value="30" />
+		</skills>
+		<Equipments>
+			<EquipmentRoster>
+				<equipment slot="Cape" id="Item.archer_scarf" />
+				<equipment slot="Body" id="Item.ratay_overcoat" />
+				<equipment slot="Leg" id="Item.ratay_hose" />
+				<equipment slot="Item0" id="Item.dwdn_minstrel_lute" />
+			</EquipmentRoster>
+		</Equipments>
+		<Resistances dismount="90" />
+	</NPCCharacter>
+	<NPCCharacter id="mp_Minstrel_troop" default_group="Infantry" level="25" name="{=*}Minstrel" occupation="Soldier" culture="Culture.dwdn">
+		<face>
+			<BodyProperties version="4" age="61.23" weight="0.3963" build="0.3951" key="00000000010003000000000000067000000000000000000000000000000000000006660606000000000000000000000000000000000000000000000001180000" />
+			<BodyPropertiesMax version="4" age="91.79" weight="0.6728" build="1" key="0005FC059A0034D0FFFFFFFF887AFFFFFFFEFFFB6FB7FFFFFFFFFFFFFFFFFFFF000FAFFA0FFFFFFF000000000000000000000000000000000000000001680141" />
+		</face>
+		<skills>
+			<skill id="Riding" value="20" />
+			<skill id="OneHanded" value="60" />
+			<skill id="TwoHanded" value="40" />
+			<skill id="Polearm" value="30" />
+			<skill id="Crossbow" value="20" />
+			<skill id="Bow" value="20" />
+			<skill id="Throwing" value="30" />
+		</skills>
+		<Equipments>
+			<EquipmentRoster>
+				<equipment slot="Cape" id="Item.archer_scarf" />
+				<equipment slot="Body" id="Item.ratay_overcoat" />
+				<equipment slot="Leg" id="Item.ratay_hose" />
+				<equipment slot="Item0" id="Item.dwdn_minstrel_lute" />
+			</EquipmentRoster>
+		</Equipments>
+		<Resistances dismount="90" />
+	</NPCCharacter>
 </MPCharacters>

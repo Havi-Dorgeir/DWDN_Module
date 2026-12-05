@@ -507,7 +507,9 @@ namespace DWDN_Script
                     try
                     {
                         cartEntity = GameEntity.CreateEmpty(mission.Scene);
+#if !SERVER
                         cartEntity.AddMultiMesh(MetaMesh.GetCopy("bd_cart_a"));
+#endif
                         cartEntity.SetFrame(ref rootFrame);
                     }
                     catch (Exception ex)
@@ -761,7 +763,9 @@ namespace DWDN_Script
                     try
                     {
                         cartEntity = GameEntity.CreateEmpty(Mission.Current.Scene);
+#if !SERVER
                         cartEntity.AddMultiMesh(MetaMesh.GetCopy("bd_cart_a"));
+#endif
                         cartEntity.SetFrame(ref rootFrame);
                     }
                     catch { }
