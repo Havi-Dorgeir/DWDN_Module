@@ -3032,3 +3032,19 @@ et8.0) — 0 ошибок, 0 предупреждений; MechanicsTester --cli
   3. `Dedicated Server/Modules/Native/DWDN_config.txt` — `CultureTeam1` и `CultureTeam2` переключены с `empire` на `dwdn` (при сохранённом `disable_culture_voting`).
   4. `ModuleData/mpitems/dwdn_weapon.xml` — 6 кастомных предметов (`dwdn_field_bombard`, `dwdn_siege_mortar`, `dwdn_culverin`, `dwdn_order_mangonel`, `dwdn_order_ballista`, `dwdn_grenade`) переведены с `Culture.vlandia` на `Culture.neutral_culture`.
 - **Верификация:** `DWDN_Script.csproj` + `DWDN_Script.Server.csproj` — 0 ошибок, 0 предупреждений; `mpcultures.xml` прошёл валидацию по `BasicCultures.xsd`; `MechanicsTester --cli` — 71/71 PASSED.
+
+
+---
+
+### Сессия 2026-12-06 (2) — Исправление наложения пехотинца и коня на пьедестале выбора класса (DWDN_SelectionMissionView)
+
+- **Причина (реверс-инжиниринг MultiplayerMissionAgentVisualSpawnComponent, PeerVisualsHolder, AgentVisuals):**
+  1. Нативный пьедестал Bannerlord хранит в PeerVisualsHolder (myPeer.GetVisuals(0)) **два отдельных IAgentVisual** в одной точке rame.origin: AgentVisuals (человек) и MountAgentVisuals (конь). Всадник находится в седле исключительно за счёт общей верховой анимации (hero_mount_idle_anim = ct_vlandia_mp_vanguard_mount_idle).
+  2. DWDN_SelectionMissionView.UpdatePedestalVisual обращался только к myPeer.GetAgentVisualForPeer(0) (игнорируя MountAgentVisuals) и принудительно выставлял человеку пешую стойку ct_walk_idle_unarmed, а DWDN_ServerLoadoutBehavior менял SelectedTroopIndex без сброса HasSpawnedAgentVisuals. В результате конь оставался стоять на пьедестале, а пехотинец (и сам всадник после RequestPedestalUpdate) стоял на земле прямо внутри туловища коня; кроме того, RotatePedestal не вращал коня и не накапливал угол.
+- **Решение (ModuleData/scripts/DWDN_Script/Client/UI/DWDN_SelectionMissionView.cs):**
+  1. Переход на работу через PeerVisualsHolder holder = myPeer.GetVisuals(0).
+  2. Безопасное удаление коня ClearMountVisual(holder) при выборе пешего класса или снятии скакуна: mountVis.SetVisible(false) + mountVis.ResetNextFrame() (защита от  xC0000005 на текущем тике скелета) + holder.SetMountVisuals(null) (защита от двойного освобождения в MissionPeer.ClearVisuals).
+  3. Полноценный конный превью при непустом selection.HorseId: создание MountAgentVisuals через Mission.Current.AgentVisualCreator.Create с совместимой сбруей HorseHarness персонажа и цветами команды, переиспользование существующего MountAgentVisuals при неизменной паре (horseId, harnessId) (без случайной смены масти при переключении шлема/оружия), синхронизация верховой анимации (HeroMountIdleAnim / ct_vlandia_mp_vanguard_mount_idle) и фазы nimParam между конём и всадником с мгновенным TickAnimationsAndForceUpdate.
+  4. Накопление _pedestalYaw и синхронное вращение человека и коня в ApplyPedestalFrames / RotatePedestal с сохранением индивидуального GetScale().
+  5. Актуализирована документация в docs/agents/gauntlet-ui-preview.md (раздел 4.3).
+- **Верификация:** DWDN_Script.csproj + DWDN_Script.Server.csproj — 0 ошибок, 0 предупреждений; MechanicsTester --cli — 71/71 PASSED.

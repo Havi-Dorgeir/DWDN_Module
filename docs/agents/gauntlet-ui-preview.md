@@ -58,3 +58,12 @@ Because the native C++ thread of `Engine.dll` was playing the pedestal idle anim
    MissionScreen.CustomCamera = _camera;
    ```
 4. When the menu closes, `MissionScreen.CustomCamera = null`, and `_visual.Reset()` safely releases the C++ memory. **Result: 0 engine crashes.**
+
+### 4.3. Active Native-Pedestal Mode in `DWDN_SelectionMissionView` (`PeerVisualsHolder` + `MountAgentVisuals`)
+In the current production implementation (`DWDN_SelectionMissionView.cs`), the UI updates the native pedestal puppet directly through `MissionPeer.GetVisuals(0)` (`PeerVisualsHolder`) instead of switching `MissionScreen.CustomCamera` to `DWDN_CharacterPreview`:
+* **Two separate `IAgentVisual` entities at the same `MatrixFrame`:** `MultiplayerMissionAgentVisualSpawnComponent.SpawnAgentVisualsForPeer` creates `PeerVisualsHolder.AgentVisuals` (human) and `PeerVisualsHolder.MountAgentVisuals` (horse) at the exact same ground `frame.origin`. The rider sits in the saddle solely because both skeletons play the synchronized mounted idle action (`hero_mount_idle_anim`, e.g. `act_vlandia_mp_vanguard_mount_idle`).
+* **Mandatory mount lifecycle rules (`UpdatePedestalVisual` & `RotatePedestal`):**
+  1. Never call `myPeer.GetAgentVisualForPeer(0)` alone when refreshing the pedestal — always read `PeerVisualsHolder holder = myPeer.GetVisuals(0)` so `holder.MountAgentVisuals` is accounted for.
+  2. When switching to foot (`string.IsNullOrEmpty(selection.HorseId)`), immediately hide and defer-destroy any existing mount (`mountVis.SetVisible(false); mountVis.ResetNextFrame(); holder.SetMountVisuals(null);`) before setting `act_walk_idle_unarmed` on the human; otherwise the foot soldier stands inside the horse at `frame.origin`.
+  3. When a horse is selected, reuse `holder.MountAgentVisuals` if `(horseId, harnessId)` already match (preventing random coat color re-rolls on weapon/armor clicks), or recreate it via `Mission.Current.AgentVisualCreator.Create(...)` + `holder.SetMountVisuals(newMount)`, and synchronize both skeletons to the mounted idle action at the same animation channel parameter with `TickAnimationsAndForceUpdate`.
+  4. Accumulate yaw in `_pedestalYaw` and apply orthonormal base rotation + individual `GetScale()` to both `AgentVisuals` and `MountAgentVisuals` when rotating with `A`/`D`.

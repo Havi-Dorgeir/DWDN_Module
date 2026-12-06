@@ -42,6 +42,9 @@ namespace DWDN_Script.Client.UI
         private float _lastSpawnRequestTime = float.NegativeInfinity;
         private bool _pedestalUpdatePending;
         private float _pedestalUpdateTimer;
+        private float _pedestalYaw;
+
+        private static ActionIndexCache _defaultMountIdleAction = ActionIndexCache.act_none;
 
         private IRoundComponent _roundComponent;
         private MissionLobbyComponent _lobbyComponent;
@@ -132,6 +135,7 @@ namespace DWDN_Script.Client.UI
             {
                 _deathTime = -1f;
                 _roundArmed = true;
+                _pedestalYaw = 0f;
                 SyncNativeTroopIndex(_currentSelection);
                 RequestPedestalUpdate(0.1f);
             }
@@ -377,6 +381,7 @@ namespace DWDN_Script.Client.UI
 
         private void OnMyAgentVisualSpawned()
         {
+            _pedestalYaw = 0f;
             RequestPedestalUpdate(0.1f);
         }
 
@@ -421,16 +426,100 @@ namespace DWDN_Script.Client.UI
                 MissionPeer myPeer = GameNetwork.IsMyPeerReady ? GameNetwork.MyPeer?.GetComponent<MissionPeer>() : null;
                 if (myPeer != null && myPeer.HasSpawnedAgentVisuals)
                 {
-                    var visual = myPeer.GetAgentVisualForPeer(0);
-                    if (visual != null)
+                    PeerVisualsHolder holder = myPeer.GetVisuals(0);
+                    if (holder?.AgentVisuals != null)
                     {
-                        var frame = visual.GetFrame();
-                        frame.rotation.RotateAboutUp(deltaYaw);
-                        visual.GetVisuals()?.SetFrame(ref frame);
+                        _pedestalYaw += deltaYaw;
+                        ApplyPedestalFrames(holder, out _, out _);
                     }
                 }
             }
             catch {}
+        }
+
+        private static void ClearMountVisual(PeerVisualsHolder holder)
+        {
+            if (holder?.MountAgentVisuals == null)
+                return;
+
+            try
+            {
+                MBAgentVisuals mountVis = holder.MountAgentVisuals.GetVisuals();
+                if (mountVis != null)
+                {
+                    mountVis.SetVisible(false);
+                    mountVis.ResetNextFrame();
+                }
+            }
+            catch {}
+            finally
+            {
+                holder.SetMountVisuals(null);
+            }
+        }
+
+        private static ActionIndexCache ResolveMountIdleAction(BasicCharacterObject character, ItemObject horseItem)
+        {
+            if (horseItem != null && string.Equals(horseItem.StringId, "mp_aserai_camel", StringComparison.OrdinalIgnoreCase))
+            {
+                return ActionIndexCache.act_hero_mount_idle_camel;
+            }
+
+            if (character != null)
+            {
+                var heroClass = MultiplayerClassDivisions.GetMPHeroClassForCharacter(character);
+                if (!string.IsNullOrEmpty(heroClass?.HeroMountIdleAnim))
+                {
+                    ActionIndexCache classAnim = ActionIndexCache.Create(heroClass.HeroMountIdleAnim);
+                    if (classAnim.Index >= 0 && classAnim != ActionIndexCache.act_none)
+                    {
+                        return classAnim;
+                    }
+                }
+            }
+
+            if (_defaultMountIdleAction.Index < 0 || _defaultMountIdleAction == ActionIndexCache.act_none)
+            {
+                ActionIndexCache fallback = ActionIndexCache.Create("act_vlandia_mp_vanguard_mount_idle");
+                _defaultMountIdleAction = (fallback.Index >= 0 && fallback != ActionIndexCache.act_none)
+                    ? fallback
+                    : ActionIndexCache.act_horse_stand_1;
+            }
+
+            return _defaultMountIdleAction;
+        }
+
+        private void ApplyPedestalFrames(PeerVisualsHolder holder, out MatrixFrame humanFrame, out MatrixFrame mountFrame)
+        {
+            MatrixFrame baseFrame = holder.AgentVisuals.GetFrame();
+            baseFrame.rotation.OrthonormalizeAccordingToForwardAndKeepUpAsZAxis();
+            if (Math.Abs(_pedestalYaw) > 1e-5f)
+            {
+                baseFrame.rotation.RotateAboutUp(_pedestalYaw);
+            }
+
+            float humanScale = (holder.AgentVisuals as TaleWorlds.MountAndBlade.View.AgentVisuals)?.GetScale() ?? 1f;
+            humanFrame = baseFrame;
+            if (Math.Abs(humanScale - 1f) > 1e-4f)
+            {
+                humanFrame.rotation.ApplyScaleLocal(humanScale);
+            }
+            holder.AgentVisuals.GetVisuals()?.SetFrame(ref humanFrame);
+
+            mountFrame = baseFrame;
+            if (holder.MountAgentVisuals != null)
+            {
+                float mountScale = (holder.MountAgentVisuals as TaleWorlds.MountAndBlade.View.AgentVisuals)?.GetScale() ?? 1f;
+                if (Math.Abs(mountScale - 1f) > 1e-4f)
+                {
+                    mountFrame.rotation.ApplyScaleLocal(mountScale);
+                }
+                GameEntity mountEntity = holder.MountAgentVisuals.GetVisuals()?.GetEntity();
+                if (mountEntity != null)
+                {
+                    mountEntity.SetFrame(ref mountFrame);
+                }
+            }
         }
 
         private void OnSelectionChanged(DWDN_LoadoutSelection selection, bool isClassChange)
@@ -444,7 +533,7 @@ namespace DWDN_Script.Client.UI
         }
 
         /// <summary>
-        /// Мгновенно обновляет модель и экипировку единственного анимированного персонажа на пьедестале.
+        /// Updates the pedestal human and mount visuals, keeping rider and horse animations synchronized.
         /// </summary>
         private void UpdatePedestalVisual(DWDN_LoadoutSelection selection)
         {
@@ -454,7 +543,8 @@ namespace DWDN_Script.Client.UI
                 MissionPeer myPeer = GameNetwork.MyPeer?.GetComponent<MissionPeer>();
                 if (myPeer == null || !myPeer.HasSpawnedAgentVisuals) return;
 
-                IAgentVisual agentVisual = myPeer.GetAgentVisualForPeer(0);
+                PeerVisualsHolder holder = myPeer.GetVisuals(0);
+                IAgentVisual agentVisual = holder?.AgentVisuals;
                 if (agentVisual == null || agentVisual.GetVisuals() == null) return;
 
                 AgentVisualsData data = agentVisual.GetCopyAgentVisualsData();
@@ -485,7 +575,7 @@ namespace DWDN_Script.Client.UI
                 {
                     offHandWeaponIndex = EquipmentIndex.None;
                 }
-                // Защита манекена на пьедестале: знамя в левой руке не имеет валидной MP-анимации покоя (idle) и крашит C++ рендерер
+                // Guard against banner offhand crash: banner in left hand lacks a valid MP idle animation in C++ renderer
                 if (offHandWeaponIndex != EquipmentIndex.None && customEquip[offHandWeaponIndex].Item?.ItemType == ItemObject.ItemTypeEnum.Banner)
                 {
                     offHandWeaponIndex = EquipmentIndex.None;
@@ -493,12 +583,158 @@ namespace DWDN_Script.Client.UI
                 data.RightWieldedItemIndex((int)mainHandWeaponIndex);
                 data.LeftWieldedItemIndex((int)offHandWeaponIndex);
 
-                // false = мгновенная смена без обращения к несуществующему FaceCache кастомной культуры
+                // false = immediate refresh without querying missing FaceCache for custom cultures
                 agentVisual.Refresh(false, data, false);
 
-                // Возобновляем анимацию покоя (idle), чтобы персонаж дышал и не застывал в статической позе
-                ActionIndexCache actionCode = ActionIndexCache.act_walk_idle_unarmed;
-                agentVisual.SetAction(in actionCode);
+                ItemObject horseItem = !string.IsNullOrEmpty(selection.HorseId)
+                    ? MBObjectManager.Instance?.GetObject<ItemObject>(selection.HorseId)
+                    : null;
+
+                bool hasValidHorse = horseItem?.HorseComponent?.Monster != null &&
+                                     Mission.Current?.Scene != null &&
+                                     Mission.Current?.AgentVisualCreator != null;
+
+                if (!hasValidHorse)
+                {
+                    ClearMountVisual(holder);
+                    ApplyPedestalFrames(holder, out MatrixFrame footFrame, out _);
+
+                    ActionIndexCache footAction = ActionIndexCache.act_walk_idle_unarmed;
+                    agentVisual.SetAction(in footAction);
+
+                    Skeleton footSkeleton = agentVisual.GetVisuals()?.GetSkeleton();
+                    if (footSkeleton != null)
+                    {
+                        footSkeleton.TickAnimationsAndForceUpdate(0.1f, footFrame, tickAnimsForChildren: true);
+                    }
+                    agentVisual.GetVisuals()?.SetFrame(ref footFrame);
+                    return;
+                }
+
+                Monster mountMonster = horseItem.HorseComponent.Monster;
+                EquipmentElement targetHarness = EquipmentElement.Invalid;
+                if (character?.Equipment != null)
+                {
+                    EquipmentElement candidateHarness = character.Equipment[EquipmentIndex.HorseHarness];
+                    if (!candidateHarness.IsEmpty &&
+                        candidateHarness.Item?.ArmorComponent != null &&
+                        mountMonster.FamilyType == candidateHarness.Item.ArmorComponent.FamilyType)
+                    {
+                        targetHarness = candidateHarness;
+                    }
+                }
+
+                string targetHarnessId = targetHarness.Item?.StringId ?? string.Empty;
+                bool reuseExistingMount = false;
+                if (holder.MountAgentVisuals != null && holder.MountAgentVisuals.GetVisuals() != null)
+                {
+                    Equipment existingMountEquip = holder.MountAgentVisuals.GetEquipment();
+                    string existingHorseId = existingMountEquip != null ? (existingMountEquip[EquipmentIndex.Horse].Item?.StringId ?? string.Empty) : string.Empty;
+                    string existingHarnessId = existingMountEquip != null ? (existingMountEquip[EquipmentIndex.HorseHarness].Item?.StringId ?? string.Empty) : string.Empty;
+                    reuseExistingMount = string.Equals(existingHorseId, horseItem.StringId, StringComparison.OrdinalIgnoreCase) &&
+                                         string.Equals(existingHarnessId, targetHarnessId, StringComparison.OrdinalIgnoreCase);
+                }
+
+                ActionIndexCache mountAction = ResolveMountIdleAction(character, horseItem);
+                float animParam = 0.1f + MBRandom.RandomFloat * 0.8f;
+
+                if (!reuseExistingMount)
+                {
+                    ClearMountVisual(holder);
+
+                    MBActionSet mountActionSet = MBActionSet.GetActionSet(mountMonster.ActionSetCode);
+                    if (mountActionSet.IsValid)
+                    {
+                        Equipment mountEquip = new Equipment();
+                        mountEquip[EquipmentIndex.Horse] = new EquipmentElement(horseItem);
+                        mountEquip[EquipmentIndex.HorseHarness] = targetHarness;
+
+                        agentVisual.GetClothingColors(out uint clothColor1, out uint clothColor2);
+
+                        AgentVisualsData mountData = new AgentVisualsData()
+                            .Equipment(mountEquip)
+                            .Scale(horseItem.ScaleFactor)
+                            .Frame(MatrixFrame.Identity)
+                            .ActionSet(mountActionSet)
+                            .Scene(Mission.Current.Scene)
+                            .Monster(mountMonster)
+                            .ClothColor1(clothColor1)
+                            .ClothColor2(clothColor2)
+                            .PrepareImmediately(false)
+                            .MountCreationKey(MountCreationKey.GetRandomMountKeyString(horseItem, MBRandom.RandomInt()));
+
+                        IAgentVisual newMount = Mission.Current.AgentVisualCreator.Create(
+                            mountData,
+                            "Agent " + (character?.StringId ?? "dwdn") + " mount",
+                            needBatchedVersionForWeaponMeshes: true,
+                            forceUseFaceCache: false);
+
+                        holder.SetMountVisuals(newMount);
+                    }
+                }
+
+                ApplyPedestalFrames(holder, out MatrixFrame humanFrame, out MatrixFrame mountFrame);
+
+                ActionIndexCache riderAction = mountAction;
+                if (holder.MountAgentVisuals != null)
+                {
+                    Skeleton mountSkeleton = holder.MountAgentVisuals.GetVisuals()?.GetSkeleton();
+                    if (!reuseExistingMount)
+                    {
+                        if (mountAction != ActionIndexCache.act_none)
+                        {
+                            holder.MountAgentVisuals.SetAction(in mountAction);
+                        }
+                        mountSkeleton = holder.MountAgentVisuals.GetVisuals()?.GetSkeleton();
+                        if (mountSkeleton != null)
+                        {
+                            mountSkeleton.SetAnimationParameterAtChannel(0, animParam);
+                            mountSkeleton.TickAnimationsAndForceUpdate(0.1f, mountFrame, tickAnimsForChildren: true);
+                        }
+                    }
+                    else if (mountSkeleton != null)
+                    {
+                        ActionIndexCache existingMountAction = mountSkeleton.GetActionAtChannel(0);
+                        if (existingMountAction == ActionIndexCache.act_none && mountAction != ActionIndexCache.act_none)
+                        {
+                            holder.MountAgentVisuals.SetAction(in mountAction);
+                            mountSkeleton = holder.MountAgentVisuals.GetVisuals()?.GetSkeleton();
+                        }
+                        if (mountSkeleton != null)
+                        {
+                            animParam = mountSkeleton.GetAnimationParameterAtChannel(0);
+                        }
+                    }
+
+                    GameEntity mountEntity = holder.MountAgentVisuals.GetVisuals()?.GetEntity();
+                    if (mountEntity != null)
+                    {
+                        mountEntity.SetFrame(ref mountFrame);
+                    }
+
+                    if (mountSkeleton != null)
+                    {
+                        ActionIndexCache activeMountAction = mountSkeleton.GetActionAtChannel(0);
+                        if (activeMountAction != ActionIndexCache.act_none)
+                        {
+                            riderAction = activeMountAction;
+                        }
+                    }
+                }
+
+                if (riderAction == ActionIndexCache.act_none)
+                {
+                    riderAction = ActionIndexCache.act_horse_stand_1;
+                }
+
+                agentVisual.SetAction(in riderAction);
+                Skeleton humanSkeleton = agentVisual.GetVisuals()?.GetSkeleton();
+                if (humanSkeleton != null)
+                {
+                    humanSkeleton.SetAnimationParameterAtChannel(0, animParam);
+                    humanSkeleton.TickAnimationsAndForceUpdate(0.1f, humanFrame, tickAnimsForChildren: true);
+                }
+                agentVisual.GetVisuals()?.SetFrame(ref humanFrame);
             }
             catch (Exception ex)
             {
