@@ -3013,3 +3013,22 @@ if (this._isInWeaponCameraMode)
 - **Верификация:** Client (
 et472) и Server (
 et8.0) — 0 ошибок, 0 предупреждений; MechanicsTester --cli — 71/71 PASSED.
+
+
+---
+
+### Сессия 2026-12-06 — Скрытие ванильных фракций (Гибридный подход C без XSLT/Harmony)
+
+- **Реверс-инжиниринг v1.5.7 (`ilspycmd` по `TaleWorlds.MountAndBlade.dll` и `TaleWorlds.MountAndBlade.Multiplayer.ViewModelCollection.dll`):**
+  - **Почему нельзя жёстко удалять ванильные `<Culture>` через XSLT:**
+    1. `MultiplayerOptions.InitializeDefaultList` индексирует `MBObjectManager.Instance.GetObjectTypeList<BasicCultureObject>()[0]` и `[2]` — при `< 3` культурах мгновенный `ArgumentOutOfRangeException`.
+    2. Экраны лобби (`Multiplayer.ViewModelCollection`) напрямую вызывают `GetObject<BasicCultureObject>("empire"|"battania"|"khuzait"|"aserai").StringId` без null-check — мгновенный `NullReferenceException`.
+    3. `MultiplayerIntermissionVotingManager.SelectRandomCultures` содержит захардкоженный массив `new string[6] { "khuzait", "aserai", "battania", "vlandia", "sturgia", "empire" }`.
+    4. `MultiplayerGame.OnInitialize()` грузит `Items` и `MPCharacters` **до** `BasicCultures` с последующим `UnregisterNonReadyObjects()` — удаление ванильных культур ломает ссылки `Culture.*` в `Native/mpitems.xml`.
+  - **Как фильтрует движок:** `MultiplayerClassDivisions.AvailableCultures` и списки `CultureTeam1`/`CultureTeam2` в `MultiplayerOptions` фильтруют культуры строго по `BasicCultureObject.IsMainCulture` (`is_main_culture="true"`).
+- **Реализация:**
+  1. `ModuleData/mpcultures.xml` — 6 ванильных культур (`empire`, `aserai`, `sturgia`, `vlandia`, `battania`, `khuzait`) переведены в `is_main_culture="false"` через стандартный атрибутный мердж `MBObjectManager` (с обязательным `name` по `BasicCultures.xsd`). Ванильные `MPClassDivision` и `NPCCharacter` (`mp_character`) намеренно сохранены как инертная страховка от NRE.
+  2. `ModuleData/scripts/DWDN_Script/Server/DWDN_CultureGuard.cs` (подключён в `DWDN_Script.csproj` и вызывается из `SubModule.OnMultiplayerGameStart` и `SubModule.OnBeforeMissionBehaviorInitialize` на сервере) — проверяет `CultureTeam1`/`CultureTeam2` (`CurrentMapOptions` и `NextMapOptions`) и автоматически переводит любую не-main культуру на `dwdn` (или первую кастомную main-культуру с `MPHeroClass`, чтобы автоматически поддерживать будущие новые фракции).
+  3. `Dedicated Server/Modules/Native/DWDN_config.txt` — `CultureTeam1` и `CultureTeam2` переключены с `empire` на `dwdn` (при сохранённом `disable_culture_voting`).
+  4. `ModuleData/mpitems/dwdn_weapon.xml` — 6 кастомных предметов (`dwdn_field_bombard`, `dwdn_siege_mortar`, `dwdn_culverin`, `dwdn_order_mangonel`, `dwdn_order_ballista`, `dwdn_grenade`) переведены с `Culture.vlandia` на `Culture.neutral_culture`.
+- **Верификация:** `DWDN_Script.csproj` + `DWDN_Script.Server.csproj` — 0 ошибок, 0 предупреждений; `mpcultures.xml` прошёл валидацию по `BasicCultures.xsd`; `MechanicsTester --cli` — 71/71 PASSED.

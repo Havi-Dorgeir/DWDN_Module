@@ -13,4 +13,14 @@
 	  banner_background_color2="FFF4CA14"
 	  banner_foreground_color2="FF0B0C11"
 	  faction_banner_key="11.116.116.1536.1536.764.764.1.0.0.340.143.143.303.303.764.545.1.0.0.138.143.143.480.480.764.873.1.0.0" />
+
+	<!-- Demote vanilla cultures so they stay registered for Native mpitems/lobby
+	     references while being excluded from MultiplayerClassDivisions.AvailableCultures
+	     and Admin Panel CultureTeam1/CultureTeam2 selectors. -->
+	<Culture id="empire" name="{=empirefaction}Empire" is_main_culture="false" />
+	<Culture id="aserai" name="{=aseraifaction}Aserai" is_main_culture="false" />
+	<Culture id="sturgia" name="{=PjO7oY16}Sturgia" is_main_culture="false" />
+	<Culture id="vlandia" name="{=FjwRsf1C}Vlandia" is_main_culture="false" />
+	<Culture id="battania" name="{=0B27RrYJ}Battania" is_main_culture="false" />
+	<Culture id="khuzait" name="{=sZLd6VHi}Khuzait" is_main_culture="false" />
 </BasicCultures>

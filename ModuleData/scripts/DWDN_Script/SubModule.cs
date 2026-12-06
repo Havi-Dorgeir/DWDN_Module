@@ -9,6 +9,7 @@ using TaleWorlds.MountAndBlade;
 using DWDN_Script.Common.Behaviors;
 using DWDN_Script.Common.Duchies;
 using DWDN_Script.Common.Network;
+using DWDN_Script.Server;
 using DWDN_Script.Server.Behaviors;
 using DWDN_Script.Server.Admin;
 #if !SERVER
@@ -155,6 +156,7 @@ namespace DWDN_Script
             base.OnMultiplayerGameStart(game, starterObject);
             if (GameNetwork.IsServer)
             {
+                DWDN_CultureGuard.EnsureValidTeamCultures();
                 game.AddGameHandler<DWDN_AdminGameHandler>();
             }
 #if !SERVER
@@ -168,6 +170,10 @@ namespace DWDN_Script
         public override void OnBeforeMissionBehaviorInitialize(Mission mission)
         {
             base.OnBeforeMissionBehaviorInitialize(mission);
+            if (GameNetwork.IsServer)
+            {
+                DWDN_CultureGuard.EnsureValidTeamCultures();
+            }
             AddMissionBehaviors(mission);
         }
 
