@@ -468,6 +468,11 @@ namespace DWDN_Script.Server.Admin
                         var targets = ResolveTargets(executor, targetArg);
                         if (targets.Count > 0)
                         {
+                            if (IsSamePeer(targets[0], executor))
+                            {
+                                SendToPeer(executor, "Нельзя исключить самого себя.");
+                                break;
+                            }
                             string reason = string.IsNullOrWhiteSpace(extraArg) ? "Kicked by Admin" : extraArg;
                             if (!KickPlayer(targets[0], reason))
                             {
@@ -491,6 +496,11 @@ namespace DWDN_Script.Server.Admin
                         var targets = ResolveTargets(executor, targetArg);
                         if (targets.Count > 0)
                         {
+                            if (IsSamePeer(targets[0], executor))
+                            {
+                                SendToPeer(executor, "Нельзя заблокировать самого себя.");
+                                break;
+                            }
                             string reason = string.IsNullOrWhiteSpace(extraArg) ? "Banned by Admin" : extraArg;
                             if (!BanPlayer(targets[0], executor, reason))
                             {
@@ -1242,6 +1252,14 @@ namespace DWDN_Script.Server.Admin
             catch { }
         }
 
+        private static bool IsSamePeer(NetworkCommunicator a, NetworkCommunicator b)
+        {
+            if (a == null || b == null) return false;
+            if (ReferenceEquals(a, b)) return true;
+            if (a.VirtualPlayer != null && b.VirtualPlayer != null && a.VirtualPlayer.Id == b.VirtualPlayer.Id) return true;
+            return false;
+        }
+
         public static bool KickPlayer(NetworkCommunicator peer, string reason)
         {
             if (peer == null || peer.IsServerPeer || !peer.IsConnectionActive) return false;
@@ -1722,6 +1740,11 @@ namespace DWDN_Script.Server.Admin
                             SendToPeer(executor, $"Игрок '{tokens[1]}' не найден.");
                             break;
                         }
+                        if (IsSamePeer(targets[0], executor))
+                        {
+                            SendToPeer(executor, "Нельзя исключить самого себя.");
+                            break;
+                        }
                         string reason = tokens.Length > 2 ? raw.Substring(tokens[0].Length + tokens[1].Length + 1).Trim() : "Решение администратора";
                         KickPlayer(targets[0], reason);
                     }
@@ -1738,6 +1761,11 @@ namespace DWDN_Script.Server.Admin
                         if (targets.Count == 0)
                         {
                             SendToPeer(executor, $"Игрок '{tokens[1]}' не найден.");
+                            break;
+                        }
+                        if (IsSamePeer(targets[0], executor))
+                        {
+                            SendToPeer(executor, "Нельзя заблокировать самого себя.");
                             break;
                         }
                         string reason = tokens.Length > 2 ? raw.Substring(tokens[0].Length + tokens[1].Length + 1).Trim() : "Нарушение правил сервера";
