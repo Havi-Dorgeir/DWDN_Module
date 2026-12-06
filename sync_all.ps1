@@ -248,6 +248,7 @@ if ($useBanAiDir) { Copy-Item "$masterDir\SubModule.xml" "$banAiDir\SubModule.xm
 # 6. Mirror XMLs
 Write-Host "Mirroring XML data..." -ForegroundColor Gray
 $xmlFiles = @(
+    "dwdn_loadouts.xml",
     "mpclassdivisions.xml",
     "mpcharacters.xml",
     "mpcultures.xml",

@@ -22,6 +22,21 @@ namespace DWDN_Script
         /// </summary>
         public static bool EnableEnhancedMuzzleFlash = true;
 
+        /// <summary>
+        /// Feature toggle for the 10% chance that a hand cannon shot penetrates a shield for 50% of normal damage.
+        /// </summary>
+        public static bool EnableHandCannonShieldPenetration = true;
+
+        /// <summary>
+        /// Feature toggle for the 5% chance that any damaging hand cannon hit knocks down an infantryman.
+        /// </summary>
+        public static bool EnableHandCannonInfantryKnockdown = true;
+
+        public const float HandCannonShieldPenetrationChance = 0.10f;
+        public const float HandCannonShieldPenetrationDamageMultiplier = 0.50f;
+        public const float HandCannonInfantryKnockdownChance = 0.05f;
+        private const float TrackedShotLifetimeSeconds = 15.0f;
+
         // Ванильные эффекты из Native/AssetPackages/particles.tpac (гарантированно доступны в релизном клиенте):
         // - psys_game_blacksmith_flame: 100% чистое полноразмерное кузнечное пламя (prt_shd_fire_1, local=true, vx=0, vy=0, vz=+0.35, 0 дыма!)
         // - invoker: сверхплотный симметричный факел пламени и огненных искр (prt_shd_fire_1, vx=0, vy=0, rate=150, life=0.40, qs=1.0)
@@ -40,10 +55,13 @@ namespace DWDN_Script
         private const float MuzzleForwardOffset = 0.08f;
         private const float FirstPersonExtraForwardOffset = 0.14f;
 
-        private const int MaxActiveClouds = 24;
-        private const int MaxActiveFlashLights = 12;
-        private const float FullDetailDistanceSq = 85f * 85f;
-        private const float MaxVisibleDistanceSq = 170f * 170f;
+        private const int MaxActiveClouds = 16;
+        private const int VolleyThrottleThreshold = 6;
+        private const int MaxActiveFlashLights = 4;
+        private const float LightDistanceSq = 35f * 35f;
+        private const float FullDetailDistanceSq = 45f * 45f;
+        private const float MediumDetailDistanceSq = 95f * 95f;
+        private const float MaxVisibleDistanceSq = 145f * 145f;
 
         private sealed class SmokeCloudInstance
         {
@@ -51,9 +69,9 @@ namespace DWDN_Script
             public GameEntity FlashMeshEntity;
             public Mesh FlashMesh;
             public MatrixFrame FlashMeshBaseFrame;
-            public readonly List<ParticleSystem> SlowSmokeBursts = new List<ParticleSystem>(28);
-            public readonly List<ParticleSystem> BrightWhiteSteams = new List<ParticleSystem>(12);
-            public readonly List<ParticleSystem> MuzzleFlames = new List<ParticleSystem>(2);
+            public readonly List<ParticleSystem> SlowSmokeBursts = new List<ParticleSystem>(8);
+            public readonly List<ParticleSystem> BrightWhiteSteams = new List<ParticleSystem>(3);
+            public readonly List<ParticleSystem> MuzzleFlames = new List<ParticleSystem>(3);
             public Light FlashLight;
             public float FlashLightPeakIntensity;
 
@@ -75,9 +93,43 @@ namespace DWDN_Script
             public bool HangBrakeApplied;
         }
 
+        private sealed class TrackedHandCannonShot
+        {
+            public Agent Shooter;
+            public ItemObject WeaponItem;
+            public WeaponComponentData WeaponComponent;
+            public float SpawnTime;
+            public float LaunchSpeed;
+            public float BaseDamage;
+            public bool KnockdownRolled;
+        }
+
+        private struct PendingHandCannonBlow
+        {
+            public Agent Attacker;
+            public Agent Victim;
+            public ItemObject WeaponItem;
+            public WeaponComponentData WeaponComponent;
+            public int MissileIndex;
+            public Vec3 StartingPosition;
+            public Vec3 HitPosition;
+            public Vec3 Velocity;
+            public Vec3 Direction;
+            public BoneBodyPartType BodyPart;
+            public sbyte BoneIndex;
+            public int Damage;
+            public DamageTypes DamageType;
+            public bool KnockDown;
+            public bool CompensateOneHp;
+        }
+
         private readonly List<SmokeCloudInstance> _activeClouds = new List<SmokeCloudInstance>(MaxActiveClouds);
+        private readonly Dictionary<int, TrackedHandCannonShot> _trackedHandCannonShots = new Dictionary<int, TrackedHandCannonShot>();
+        private readonly List<int> _expiredShotIds = new List<int>();
+        private readonly List<PendingHandCannonBlow> _pendingBlows = new List<PendingHandCannonBlow>();
         private readonly Random _rng = new Random();
         private Material _cachedFlashMaterial;
+        private bool _isRegisteringSyntheticBlow;
 
         // Sound event IDs (cached)
         private int _soundCrack = -1;
@@ -92,6 +144,20 @@ namespace DWDN_Script
             _soundCrack = SoundEvent.GetEventIdFromString("event:/mission/combat/impact/ballista_missile/stone");
             _soundPop = SoundEvent.GetEventIdFromString("event:/mission/combat/impact/missile/pot_breakable");
             _soundsInitialized = true;
+        }
+
+        private static bool IsHandCannon(ItemObject item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.StringId))
+                return false;
+
+            // Only the hand cannon currently assigned in the hand-cannon shooter loadout (dwdn_loadouts.xml).
+            return item.StringId.Equals("hand_cannon", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsKnockdownEligibleInfantry(Agent agent)
+        {
+            return agent != null && agent.IsActive() && agent.IsHuman && !agent.IsMount && !agent.HasMount;
         }
 
         private bool IsFirearm(ItemObject item)
@@ -128,6 +194,14 @@ namespace DWDN_Script
             MissionWeapon weapon = shooterAgent.Equipment[weaponIndex];
             if (weapon.IsEmpty || weapon.Item == null || !IsFirearm(weapon.Item))
                 return;
+
+            // Server-authoritative tracking of hand cannon missiles for shield penetration and infantry knockdown.
+            if (!GameNetwork.IsClient
+                && (EnableHandCannonShieldPenetration || EnableHandCannonInfantryKnockdown)
+                && IsHandCannon(weapon.Item))
+            {
+                TrackHandCannonShot(shooterAgent, in weapon, velocity, forcedMissileIndex);
+            }
 
             // Направление ствола берем из LookDirection (синхронизируется по сети и не искажается разбросом accuracy="18")
             Vec3 forward = shooterAgent.LookDirection;
@@ -182,6 +256,319 @@ namespace DWDN_Script
             // NOTE: Мы не спавним сторонние AddCustomMissile на сервере, так как нативный выстрел
             // движка Bannerlord уже идеально выпускает свинцовую пулю (165 урона, пробитие щитов).
             // Это гарантирует 100% стабильность выделенного сервера при любых залпах.
+        }
+
+        private void TrackHandCannonShot(Agent shooterAgent, in MissionWeapon weapon, Vec3 velocity, int forcedMissileIndex)
+        {
+            int missileIndex = forcedMissileIndex;
+            if (missileIndex < 0 && Mission.MissilesList != null && Mission.MissilesList.Count > 0)
+            {
+                missileIndex = Mission.MissilesList[Mission.MissilesList.Count - 1].Index;
+            }
+
+            if (missileIndex < 0)
+                return;
+
+            float weaponDamage = weapon.CurrentUsageItem != null ? weapon.CurrentUsageItem.ThrustDamage : 110f;
+            float ammoDamage = (!weapon.AmmoWeapon.IsEmpty && weapon.AmmoWeapon.CurrentUsageItem != null)
+                ? weapon.AmmoWeapon.CurrentUsageItem.ThrustDamage
+                : 15f;
+            float launchSpeed = velocity.Length > 1f
+                ? velocity.Length
+                : (weapon.CurrentUsageItem != null && weapon.CurrentUsageItem.MissileSpeed > 1 ? weapon.CurrentUsageItem.MissileSpeed : 135f);
+
+            _trackedHandCannonShots[missileIndex] = new TrackedHandCannonShot
+            {
+                Shooter = shooterAgent,
+                WeaponItem = weapon.Item,
+                WeaponComponent = weapon.CurrentUsageItem,
+                SpawnTime = Mission.CurrentTime,
+                LaunchSpeed = launchSpeed,
+                BaseDamage = weaponDamage + ammoDamage,
+                KnockdownRolled = false
+            };
+        }
+
+        public override void OnMissileHit(Agent attacker, Agent victim, bool isCanceled, AttackCollisionData collisionData)
+        {
+            base.OnMissileHit(attacker, victim, isCanceled, collisionData);
+
+            if (GameNetwork.IsClient || isCanceled || Mission == null || Mission.CurrentState != Mission.State.Continuing)
+                return;
+
+            int missileIndex = collisionData.AffectorWeaponSlotOrMissileIndex;
+            if (!_trackedHandCannonShots.TryGetValue(missileIndex, out TrackedHandCannonShot shot))
+                return;
+
+            // Remove on terminal missile impact callback (never in OnMissileRemoved, which fires earlier).
+            _trackedHandCannonShots.Remove(missileIndex);
+
+            if (!EnableHandCannonShieldPenetration)
+                return;
+
+            bool hitShield = collisionData.AttackBlockedWithShield || collisionData.CollidedWithShieldOnBack;
+            if (!hitShield)
+                return;
+
+            if (victim == null || !victim.IsActive() || !victim.IsHuman || victim.Health <= 0f)
+                return;
+
+            Agent effectiveAttacker = attacker ?? shot.Shooter;
+            if (effectiveAttacker != null && !victim.IsEnemyOf(effectiveAttacker))
+                return;
+
+            if (_rng.NextDouble() >= HandCannonShieldPenetrationChance)
+                return;
+
+            BoneBodyPartType bodyPart = collisionData.VictimHitBodyPart != BoneBodyPartType.None
+                ? collisionData.VictimHitBodyPart
+                : BoneBodyPartType.Chest;
+
+            int penetratingDamage = ComputeShieldPenetrationDamage(victim, in collisionData, shot, bodyPart);
+            bool knockDown = EnableHandCannonInfantryKnockdown
+                && IsKnockdownEligibleInfantry(victim)
+                && _rng.NextDouble() < HandCannonInfantryKnockdownChance;
+
+            Vec3 direction = collisionData.MissileVelocity.LengthSquared > 0.001f
+                ? collisionData.MissileVelocity.NormalizedCopy()
+                : (effectiveAttacker != null ? (victim.Position - effectiveAttacker.Position).NormalizedCopy() : Vec3.Forward);
+
+            Vec3 hitPos = collisionData.CollisionGlobalPosition.IsNonZero
+                ? collisionData.CollisionGlobalPosition
+                : victim.GetChestGlobalPosition();
+
+            _pendingBlows.Add(new PendingHandCannonBlow
+            {
+                Attacker = effectiveAttacker,
+                Victim = victim,
+                WeaponItem = shot.WeaponItem,
+                WeaponComponent = shot.WeaponComponent,
+                MissileIndex = missileIndex,
+                StartingPosition = collisionData.MissileStartingPosition,
+                HitPosition = hitPos,
+                Velocity = collisionData.MissileVelocity,
+                Direction = direction,
+                BodyPart = bodyPart,
+                BoneIndex = collisionData.CollisionBoneIndex >= 0 ? collisionData.CollisionBoneIndex : (sbyte)0,
+                Damage = penetratingDamage,
+                DamageType = DamageTypes.Pierce,
+                KnockDown = knockDown,
+                CompensateOneHp = false
+            });
+        }
+
+        public override void OnAgentHit(
+            Agent affectedAgent,
+            Agent affectorAgent,
+            in MissionWeapon affectorWeapon,
+            in Blow blow,
+            in AttackCollisionData attackCollisionData)
+        {
+            base.OnAgentHit(affectedAgent, affectorAgent, in affectorWeapon, in blow, in attackCollisionData);
+
+            if (GameNetwork.IsClient || _isRegisteringSyntheticBlow || !EnableHandCannonInfantryKnockdown)
+                return;
+
+            if (Mission == null || Mission.CurrentState != Mission.State.Continuing)
+                return;
+
+            if (!attackCollisionData.IsMissile)
+                return;
+
+            // Shield hits are handled in OnMissileHit; if shield penetration procs, knockdown is rolled on that same blow.
+            if (attackCollisionData.AttackBlockedWithShield || attackCollisionData.CollidedWithShieldOnBack)
+                return;
+
+            if (blow.InflictedDamage <= 0)
+                return;
+
+            if (!IsKnockdownEligibleInfantry(affectedAgent))
+                return;
+
+            // Skip synthetic 1-damage knockdown blow if the target is already dead or at <= 1 HP.
+            if (affectedAgent.Health <= 1f)
+                return;
+
+            int missileIndex = attackCollisionData.AffectorWeaponSlotOrMissileIndex;
+            if (!_trackedHandCannonShots.TryGetValue(missileIndex, out TrackedHandCannonShot shot) || shot.KnockdownRolled)
+                return;
+
+            shot.KnockdownRolled = true;
+
+            if (_rng.NextDouble() >= HandCannonInfantryKnockdownChance)
+                return;
+
+            Vec3 direction = blow.Direction.LengthSquared > 0.001f
+                ? blow.Direction.NormalizedCopy()
+                : (attackCollisionData.MissileVelocity.LengthSquared > 0.001f
+                    ? attackCollisionData.MissileVelocity.NormalizedCopy()
+                    : Vec3.Forward);
+
+            Vec3 hitPos = blow.GlobalPosition.IsNonZero
+                ? blow.GlobalPosition
+                : affectedAgent.GetChestGlobalPosition();
+
+            _pendingBlows.Add(new PendingHandCannonBlow
+            {
+                Attacker = affectorAgent ?? shot.Shooter,
+                Victim = affectedAgent,
+                WeaponItem = shot.WeaponItem,
+                WeaponComponent = shot.WeaponComponent,
+                MissileIndex = missileIndex,
+                StartingPosition = attackCollisionData.MissileStartingPosition,
+                HitPosition = hitPos,
+                Velocity = attackCollisionData.MissileVelocity,
+                Direction = direction,
+                BodyPart = blow.VictimBodyPart != BoneBodyPartType.None ? blow.VictimBodyPart : BoneBodyPartType.Chest,
+                BoneIndex = blow.BoneIndex >= 0 ? blow.BoneIndex : (sbyte)0,
+                Damage = 1,
+                DamageType = DamageTypes.Blunt,
+                KnockDown = true,
+                CompensateOneHp = true
+            });
+        }
+
+        public override void OnPreMissionTick(float dt)
+        {
+            base.OnPreMissionTick(dt);
+
+            if (GameNetwork.IsClient || _pendingBlows.Count == 0 || Mission == null || Mission.CurrentState != Mission.State.Continuing)
+                return;
+
+            int count = _pendingBlows.Count;
+            _isRegisteringSyntheticBlow = true;
+            try
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    ApplyPendingBlow(_pendingBlows[i]);
+                }
+            }
+            finally
+            {
+                _isRegisteringSyntheticBlow = false;
+                _pendingBlows.Clear();
+            }
+        }
+
+        private static int ComputeShieldPenetrationDamage(
+            Agent victim,
+            in AttackCollisionData collisionData,
+            TrackedHandCannonShot shot,
+            BoneBodyPartType bodyPart)
+        {
+            float baseDamage = collisionData.MissileTotalDamage > 0f
+                ? collisionData.MissileTotalDamage
+                : shot.BaseDamage;
+
+            float startSpeed = collisionData.MissileStartingBaseSpeed > 1f
+                ? collisionData.MissileStartingBaseSpeed
+                : shot.LaunchSpeed;
+            float impactSpeed = (collisionData.MissileVelocity - collisionData.VictimAgentCurVelocity).Length;
+
+            float magnitude = baseDamage;
+            if (startSpeed > 1f && impactSpeed > 1f)
+            {
+                float speedRatio = Math.Max(0.25f, Math.Min(1.35f, impactSpeed / startSpeed));
+                magnitude = baseDamage * speedRatio * speedRatio;
+            }
+
+            float armorEffectiveness = Math.Max(0f, victim.GetBaseArmorEffectivenessForBodyPart(bodyPart));
+            float rawDamage;
+            if (MissionGameModels.Current != null && MissionGameModels.Current.StrikeMagnitudeModel != null)
+            {
+                rawDamage = MissionGameModels.Current.StrikeMagnitudeModel.ComputeRawDamage(
+                    DamageTypes.Pierce,
+                    magnitude,
+                    armorEffectiveness,
+                    1.0f);
+            }
+            else
+            {
+                rawDamage = magnitude * (100f / (100f + armorEffectiveness));
+            }
+
+            return Math.Max(1, (int)Math.Round(rawDamage * HandCannonShieldPenetrationDamageMultiplier));
+        }
+
+        private static void ApplyPendingBlow(in PendingHandCannonBlow pending)
+        {
+            Agent victim = pending.Victim;
+            if (victim == null || !victim.IsActive() || !victim.IsHuman || victim.Health <= 0f)
+                return;
+
+            try
+            {
+                if (pending.CompensateOneHp)
+                {
+                    if (!IsKnockdownEligibleInfantry(victim) || victim.Health <= 1f)
+                        return;
+
+                    // Agent.HandleBlow drops 0-damage blows; restore 1 HP beforehand so knockdown causes 0 net extra HP loss.
+                    victim.Health = Math.Min(victim.HealthLimit, victim.Health + 1f);
+                }
+
+                BlowFlags flags = BlowFlags.None;
+                if (pending.KnockDown)
+                    flags |= BlowFlags.KnockDown;
+                if (pending.CompensateOneHp)
+                    flags |= BlowFlags.NoSound;
+
+                Blow blow = new Blow(pending.Attacker != null ? pending.Attacker.Index : -1)
+                {
+                    DamageType = pending.DamageType,
+                    BlowFlag = flags,
+                    GlobalPosition = pending.HitPosition,
+                    Direction = pending.Direction,
+                    SwingDirection = pending.Direction,
+                    BaseMagnitude = pending.Damage,
+                    InflictedDamage = pending.Damage,
+                    VictimBodyPart = pending.BodyPart,
+                    BoneIndex = pending.BoneIndex,
+                    DamageCalculated = true
+                };
+
+                if (pending.WeaponItem != null && pending.WeaponComponent != null)
+                {
+                    blow.WeaponRecord.FillAsMissileBlow(
+                        pending.WeaponItem,
+                        pending.WeaponComponent,
+                        pending.MissileIndex,
+                        -1,
+                        pending.StartingPosition,
+                        pending.HitPosition,
+                        pending.Velocity);
+                }
+
+                AttackCollisionData syntheticCollision = default;
+                victim.RegisterBlow(blow, in syntheticCollision);
+            }
+            catch
+            {
+                // Guard against native engine exceptions on edge-case agent teardown.
+            }
+        }
+
+        private void CleanupExpiredHandCannonShots()
+        {
+            if (_trackedHandCannonShots.Count == 0 || Mission == null)
+                return;
+
+            float now = Mission.CurrentTime;
+            _expiredShotIds.Clear();
+            foreach (KeyValuePair<int, TrackedHandCannonShot> kvp in _trackedHandCannonShots)
+            {
+                if (now - kvp.Value.SpawnTime > TrackedShotLifetimeSeconds)
+                {
+                    _expiredShotIds.Add(kvp.Key);
+                }
+            }
+
+            for (int i = 0; i < _expiredShotIds.Count; i++)
+            {
+                _trackedHandCannonShots.Remove(_expiredShotIds[i]);
+            }
+            _expiredShotIds.Clear();
         }
 
         private void SpawnLegacySmoke(MatrixFrame muzzleFrame, Vec3 muzzlePos, Vec3 shotPos, Vec3 forward, Mat3 orientation)
@@ -355,7 +742,19 @@ namespace DWDN_Script
                 if (distSq > MaxVisibleDistanceSq)
                     return;
 
-                bool fullDetail = distSq <= FullDetailDistanceSq;
+                // Дальний LOD (95–145м): 1 нативный burst без GameEntity и без нагрузки на OnMissionTick
+                if (distSq > MediumDetailDistanceSq)
+                {
+                    MatrixFrame farFrame = new MatrixFrame(flashBasis, muzzlePos);
+                    Mission.AddParticleSystemBurstByName(WhiteSmokeBurstParticle, farFrame, false);
+                    Mission.AddParticleSystemBurstByName(MuzzleSparksParticle, farFrame, false);
+                    return;
+                }
+
+                // Адаптивный залповый режим: при >= 6 облаков в воздухе или на средней дистанции (45–95м)
+                // автоматически переходим на облегченный профиль (5 эмиттеров вместо 14, без динамического света и 3D-меша)
+                bool volleyMode = _activeClouds.Count >= VolleyThrottleThreshold;
+                bool fullDetail = !volleyMode && distSq <= FullDetailDistanceSq;
 
                 // Жесткий лимит активных облаков для защиты FPS при массовом залпе
                 while (_activeClouds.Count >= MaxActiveClouds)
@@ -371,100 +770,99 @@ namespace DWDN_Script
                 MatrixFrame entityFrame = new MatrixFrame(Mat3.Identity, muzzlePos);
                 cloudEntity.SetGlobalFrame(in entityFrame, true);
 
+                bool allowLight = fullDetail && distSq <= LightDistanceSq && CountActiveFlashLights() < MaxActiveFlashLights;
+
                 SmokeCloudInstance instance = new SmokeCloudInstance
                 {
                     CloudEntity = cloudEntity,
                     Age = 0f,
                     FlashMeshDuration = 0.16f,
                     FlameBrakeTime = 0.065f,
-                    FlameEmitDuration = 0.11f,
-                    FlameCutoffDuration = 0.24f,
-                    SteamEmitDuration = 0.38f,
-                    FlashLightDuration = 0.15f,
-                    FlashLightPeakIntensity = 300f,
+                    FlameEmitDuration = 0.10f,
+                    FlameCutoffDuration = 0.22f,
+                    SteamEmitDuration = 0.34f,
+                    FlashLightDuration = 0.14f,
+                    FlashLightPeakIntensity = 260f,
                     HangBrakeTime = 0.24f,
-                    MaxLifetime = fullDetail ? 9.5f : 7.0f,
+                    MaxLifetime = fullDetail ? 8.5f : 6.0f,
                     FlashMeshHidden = true,
                     FlameBraked = false,
                     FlameStopped = true,
                     FlameHidden = true,
-                    SteamStopped = !fullDetail,
-                    FlashLightOff = !fullDetail,
+                    SteamStopped = false,
+                    FlashLightOff = !allowLight,
                     HangBrakeApplied = false
                 };
 
                 // =========================================================================
-                // 1. КРУПНОЕ (2x) СИММЕТРИЧНОЕ ДУЛЬНОЕ ПЛАМЯ СТРОГО ПО ОСИ СТВОЛА (vx=0, vy=0)
-                //    Без psys_burning_projectile_default_coll_small (его impact_flames имеет local=false и world vx=+10, уводя огонь вбок!)
+                // 1. ОПТИМИЗИРОВАННОЕ ДУЛЬНОЕ ПЛАМЯ СТРОГО ПО ОСИ СТВОЛА (vx=0, vy=0)
+                //    Снижен overdraw в ~4.5x: 2 blacksmith + 1 invoker (в залпе: 1 invoker)
                 // =========================================================================
                 if (EnableEnhancedMuzzleFlash)
                 {
-                    // Слой 1А: Мгновенный процедурный 3D-факел + звезда в 0-й кадр (вдоль +Z = barrelForward)
-                    Mesh flashMesh = CreateMuzzleFlashMesh();
-                    if (flashMesh != null)
+                    // Слой 1А: Процедурный 3D-факел только на ближней дистанции вне массового залпа
+                    if (fullDetail)
                     {
-                        GameEntity flashMeshEntity = GameEntity.CreateEmpty(scene, false, false, false);
-                        if (flashMeshEntity != null)
+                        Mesh flashMesh = CreateMuzzleFlashMesh();
+                        if (flashMesh != null)
                         {
-                            Mat3 rolledBasis = flashBasis;
-                            rolledBasis.RotateAboutUp((float)(_rng.NextDouble() * Math.PI * 2.0));
-                            MatrixFrame baseMeshFrame = new MatrixFrame(rolledBasis, muzzlePos);
-                            MatrixFrame startFrame = baseMeshFrame;
-                            startFrame.Scale(new Vec3(0.70f, 0.70f, 0.70f));
+                            GameEntity flashMeshEntity = GameEntity.CreateEmpty(scene, false, false, false);
+                            if (flashMeshEntity != null)
+                            {
+                                Mat3 rolledBasis = flashBasis;
+                                rolledBasis.RotateAboutUp((float)(_rng.NextDouble() * Math.PI * 2.0));
+                                MatrixFrame baseMeshFrame = new MatrixFrame(rolledBasis, muzzlePos);
+                                MatrixFrame startFrame = baseMeshFrame;
+                                startFrame.Scale(new Vec3(0.70f, 0.70f, 0.70f));
 
-                            flashMeshEntity.AddMesh(flashMesh, true);
-                            flashMeshEntity.SetGlobalFrame(in startFrame, true);
+                                flashMeshEntity.AddMesh(flashMesh, true);
+                                flashMeshEntity.SetGlobalFrame(in startFrame, true);
 
-                            instance.FlashMeshEntity = flashMeshEntity;
-                            instance.FlashMesh = flashMesh;
-                            instance.FlashMeshBaseFrame = baseMeshFrame;
-                            instance.FlashMeshHidden = false;
+                                instance.FlashMeshEntity = flashMeshEntity;
+                                instance.FlashMesh = flashMesh;
+                                instance.FlashMeshBaseFrame = baseMeshFrame;
+                                instance.FlashMeshHidden = false;
+                            }
+                        }
+
+                        // Слой 1Б: 2 языка чистого кузнечного пламени (вместо 5 x 8.5x)
+                        float[] flameSteps = new float[] { 0.10f, 0.70f };
+                        for (int s = 0; s < flameSteps.Length; s++)
+                        {
+                            MatrixFrame jetFrame = new MatrixFrame(flashBasis, forward * flameSteps[s]);
+                            float stepScale = s == 0 ? 2.20f : 1.95f;
+                            jetFrame.Scale(new Vec3(stepScale, stepScale, stepScale));
+                            ParticleSystem jetPs = ParticleSystem.CreateParticleSystemAttachedToEntity(BlacksmithFlameParticle, cloudEntity, ref jetFrame);
+                            if (jetPs != null)
+                            {
+                                jetPs.SetDontRemoveFromEntity(true);
+                                jetPs.SetRuntimeTimeMultiplier(2.8f);
+                                jetPs.SetRuntimeEmissionRateMultiplier(4.5f);
+                                instance.MuzzleFlames.Add(jetPs);
+                                instance.FlameStopped = false;
+                                instance.FlameHidden = false;
+                            }
                         }
                     }
 
-                    // Слой 1Б: Живой язык чистого кузнечного пламени (psys_game_blacksmith_flame: local=true, vx=0, vy=0, vz=+0.35, 0 дыма!)
-                    // Выстроен строго по центру ствола от среза до +1.45м в масштабе 2.1x
-                    float[] flameSteps = fullDetail ? new float[] { 0.06f, 0.36f, 0.72f, 1.10f, 1.48f } : new float[] { 0.15f, 0.75f };
-                    for (int s = 0; s < flameSteps.Length; s++)
+                    // Слой 1В: 1 плотное симметричное огненное ядро (invoker)
+                    MatrixFrame denseFrame = new MatrixFrame(flashBasis, forward * 0.22f);
+                    denseFrame.Scale(new Vec3(2.10f, 2.10f, 2.10f));
+                    ParticleSystem densePs = ParticleSystem.CreateParticleSystemAttachedToEntity(DenseFlameJetParticle, cloudEntity, ref denseFrame);
+                    if (densePs != null)
                     {
-                        MatrixFrame jetFrame = new MatrixFrame(flashBasis, forward * flameSteps[s]);
-                        float stepScale = s == 0 ? 2.20f : (2.10f - s * 0.12f);
-                        jetFrame.Scale(new Vec3(stepScale, stepScale, stepScale));
-                        ParticleSystem jetPs = ParticleSystem.CreateParticleSystemAttachedToEntity(BlacksmithFlameParticle, cloudEntity, ref jetFrame);
-                        if (jetPs != null)
-                        {
-                            jetPs.SetDontRemoveFromEntity(true);
-                            jetPs.SetRuntimeTimeMultiplier(2.8f);
-                            jetPs.SetRuntimeEmissionRateMultiplier(fullDetail ? 8.5f : 4.5f);
-                            instance.MuzzleFlames.Add(jetPs);
-                            instance.FlameStopped = false;
-                            instance.FlameHidden = false;
-                        }
+                        densePs.SetDontRemoveFromEntity(true);
+                        densePs.SetRuntimeTimeMultiplier(2.6f);
+                        densePs.SetRuntimeEmissionRateMultiplier(fullDetail ? 2.2f : 1.5f);
+                        instance.MuzzleFlames.Add(densePs);
+                        instance.FlameStopped = false;
+                        instance.FlameHidden = false;
                     }
 
-                    // Слой 1В: Сверхплотное симметричное огненное ядро (invoker: vx=0, vy=0, rate=150, life=0.40, масштаб 2.1x)
-                    float[] coreSteps = fullDetail ? new float[] { 0.12f, 0.48f } : new float[] { 0.20f };
-                    for (int c = 0; c < coreSteps.Length; c++)
-                    {
-                        MatrixFrame denseFrame = new MatrixFrame(flashBasis, forward * coreSteps[c]);
-                        denseFrame.Scale(new Vec3(2.10f, 2.10f, 2.10f));
-                        ParticleSystem densePs = ParticleSystem.CreateParticleSystemAttachedToEntity(DenseFlameJetParticle, cloudEntity, ref denseFrame);
-                        if (densePs != null)
-                        {
-                            densePs.SetDontRemoveFromEntity(true);
-                            densePs.SetRuntimeTimeMultiplier(2.6f);
-                            densePs.SetRuntimeEmissionRateMultiplier(fullDetail ? 4.2f : 2.5f);
-                            instance.MuzzleFlames.Add(densePs);
-                            instance.FlameStopped = false;
-                            instance.FlameHidden = false;
-                        }
-                    }
-
-                    // Слой 1Г: Мгновенные горячие огненные искры (prt_shd_fire_1, alpha(0)=1.0, 0 дыма)
+                    // Слой 1Г: Мгновенные горячие огненные искры
                     Mission.AddParticleSystemBurstByName(FierySparksParticle, new MatrixFrame(flashBasis, muzzlePos), false);
                     if (fullDetail)
                     {
-                        Mission.AddParticleSystemBurstByName(FierySparksParticle, new MatrixFrame(flashBasis, muzzlePos + forward * 0.45f), false);
                         Mission.AddParticleSystemBurstByName(MuzzleSparksParticle, new MatrixFrame(flashBasis, muzzlePos + forward * 0.25f), false);
                     }
                 }
@@ -473,10 +871,10 @@ namespace DWDN_Script
                     Mission.AddParticleSystemBurstByName(MuzzleSparksParticle, new MatrixFrame(flashBasis, muzzlePos), false);
                 }
 
-                // Короткая яркая оранжевая вспышка освещения (с лимитом активных огней при массовых залпах)
-                if (fullDetail && CountActiveFlashLights() < MaxActiveFlashLights)
+                // Короткая оранжевая вспышка освещения (строго до 35м, макс. 4 активных огня)
+                if (allowLight)
                 {
-                    Light flashLight = Light.CreatePointLight(10.0f);
+                    Light flashLight = Light.CreatePointLight(9.5f);
                     if (flashLight != null)
                     {
                         flashLight.LightColor = new Vec3(1.0f, 0.58f, 0.18f);
@@ -491,28 +889,23 @@ namespace DWDN_Script
                         instance.FlashLightOff = true;
                     }
                 }
-                else
-                {
-                    instance.FlashLightOff = true;
-                }
 
-                // 2. ОБЪЕМНОЕ ОБЛАКО БЕЛОГО ДЫМА (28 сферических psys_smoke с сильным торможением ветра 0.08–0.11x)
-                //    Старт конуса сдвинут на +0.28м от дульного среза, чтобы не перекрывать огненное ядро в момент выстрела.
-                int burstCount = fullDetail ? 28 : 8;
+                // 2. ОПТИМИЗИРОВАННОЕ ОБЛАКО БЕЛОГО ДЫМА: 8 psys_smoke вблизи (3 в залпе/на средней дистанции)
+                int burstCount = fullDetail ? 8 : 3;
                 for (int i = 0; i < burstCount; i++)
                 {
                     Vec3 localOffset;
-                    if (fullDetail && i < 3)
+                    if (fullDetail && i == 0)
                     {
-                        localOffset = (shotPos - muzzlePos) - forward * 0.08f + new Vec3(0f, 0f, 0.06f) + RandomJitter(0.20f);
+                        localOffset = (shotPos - muzzlePos) - forward * 0.08f + new Vec3(0f, 0f, 0.06f);
                     }
                     else
                     {
-                        int coneIdx = fullDetail ? (i - 3) : i;
-                        int coneTotal = fullDetail ? (burstCount - 3) : burstCount;
+                        int coneIdx = fullDetail ? (i - 1) : i;
+                        int coneTotal = fullDetail ? (burstCount - 1) : burstCount;
                         float t = coneTotal > 1 ? (float)coneIdx / (coneTotal - 1) : 0f;
-                        float distAlong = 0.80f + (t * t * 0.45f + t * 0.55f) * 3.00f;
-                        float coneSpread = 0.30f + t * 0.95f;
+                        float distAlong = 0.75f + t * 2.65f;
+                        float coneSpread = 0.30f + t * 0.75f;
                         localOffset = forward * distAlong + RandomJitter(coneSpread);
                     }
 
@@ -526,23 +919,20 @@ namespace DWDN_Script
                     }
                 }
 
-                // 3. ЯРКО-БЕЛЫЙ ПОДСЛОЙ (12 эмиттеров prt_steam_bath: diffuse_multiplier=3.0, wind_effect=0.30)
-                //    Высветляет облако до молочно-белого порохового дыма, начиная с +0.35м перед огненным ядром
-                if (fullDetail)
+                // 3. ЯРКО-БЕЛЫЙ ПОДСЛОЙ (3 prt_steam_bath вблизи, 1 в залпе — высветляет облако без overdraw)
+                int steamCount = fullDetail ? 3 : 1;
+                for (int w = 0; w < steamCount; w++)
                 {
-                    for (int w = 0; w < 12; w++)
+                    float wt = steamCount > 1 ? (float)w / (steamCount - 1) : 0.35f;
+                    Vec3 steamOffset = forward * (0.85f + wt * 2.15f) + RandomJitter(0.38f);
+                    MatrixFrame steamFrame = new MatrixFrame(Mat3.Identity, steamOffset);
+                    ParticleSystem steamPs = ParticleSystem.CreateParticleSystemAttachedToEntity(BrightWhiteSteamParticle, cloudEntity, ref steamFrame);
+                    if (steamPs != null)
                     {
-                        float wt = w / 11f;
-                        Vec3 steamOffset = forward * (0.85f + wt * 2.45f) + RandomJitter(0.40f + wt * 0.55f);
-                        MatrixFrame steamFrame = new MatrixFrame(Mat3.Identity, steamOffset);
-                        ParticleSystem steamPs = ParticleSystem.CreateParticleSystemAttachedToEntity(BrightWhiteSteamParticle, cloudEntity, ref steamFrame);
-                        if (steamPs != null)
-                        {
-                            steamPs.SetDontRemoveFromEntity(true);
-                            steamPs.SetRuntimeTimeMultiplier(1.0f);
-                            steamPs.SetRuntimeEmissionRateMultiplier(7.0f);
-                            instance.BrightWhiteSteams.Add(steamPs);
-                        }
+                        steamPs.SetDontRemoveFromEntity(true);
+                        steamPs.SetRuntimeTimeMultiplier(1.0f);
+                        steamPs.SetRuntimeEmissionRateMultiplier(fullDetail ? 5.0f : 3.5f);
+                        instance.BrightWhiteSteams.Add(steamPs);
                     }
                 }
 
@@ -564,7 +954,15 @@ namespace DWDN_Script
         {
             base.OnMissionTick(dt);
 
-            if (GameNetwork.IsDedicatedServer || _activeClouds.Count == 0 || dt <= 0f || Mission == null || Mission.CurrentState != Mission.State.Continuing)
+            if (dt <= 0f || Mission == null || Mission.CurrentState != Mission.State.Continuing)
+                return;
+
+            if (!GameNetwork.IsClient && _trackedHandCannonShots.Count > 0)
+            {
+                CleanupExpiredHandCannonShots();
+            }
+
+            if (GameNetwork.IsDedicatedServer || _activeClouds.Count == 0)
                 return;
 
             for (int i = _activeClouds.Count - 1; i >= 0; i--)
@@ -673,33 +1071,13 @@ namespace DWDN_Script
                     }
                 }
 
-                // 5. Естественное удаление после полного растворения всех частиц (либо по жесткому таймауту)
-                bool timedOut = cloud.Age >= cloud.MaxLifetime;
-                bool allDone = cloud.FlashMeshHidden && cloud.FlameStopped && cloud.FlameHidden && cloud.SteamStopped && cloud.FlashLightOff && cloud.HangBrakeApplied && !HasAnyAliveParticles(cloud);
-
-                if (timedOut || allDone)
+                // 5. Удаление строго по таймеру (0 нативных вызовов HasAliveParticles каждый кадр!)
+                if (cloud.Age >= cloud.MaxLifetime)
                 {
                     DisposeCloud(cloud);
                     _activeClouds.RemoveAt(i);
                 }
             }
-        }
-
-        private static bool HasAnyAliveParticles(SmokeCloudInstance cloud)
-        {
-            for (int i = 0; i < cloud.SlowSmokeBursts.Count; i++)
-            {
-                ParticleSystem ps = cloud.SlowSmokeBursts[i];
-                if (ps != null && ps.HasAliveParticles())
-                    return true;
-            }
-            for (int i = 0; i < cloud.BrightWhiteSteams.Count; i++)
-            {
-                ParticleSystem ps = cloud.BrightWhiteSteams[i];
-                if (ps != null && ps.HasAliveParticles())
-                    return true;
-            }
-            return false;
         }
 
         private static bool IsEntityValid(GameEntity entity)
@@ -736,6 +1114,10 @@ namespace DWDN_Script
             // При OnClearScene / OnEndMission / OnRemoveBehavior нативная сцена уже очищается движком;
             // вызов Remove(0) в этот момент опасен (риск 0xC0000005), поэтому очищаем только управляемый список и кэш.
             _activeClouds.Clear();
+            _trackedHandCannonShots.Clear();
+            _expiredShotIds.Clear();
+            _pendingBlows.Clear();
+            _isRegisteringSyntheticBlow = false;
             _cachedFlashMaterial = null;
         }
 

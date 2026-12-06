@@ -3048,3 +3048,34 @@ et8.0) — 0 ошибок, 0 предупреждений; MechanicsTester --cli
   4. Накопление _pedestalYaw и синхронное вращение человека и коня в ApplyPedestalFrames / RotatePedestal с сохранением индивидуального GetScale().
   5. Актуализирована документация в docs/agents/gauntlet-ui-preview.md (раздел 4.3).
 - **Верификация:** DWDN_Script.csproj + DWDN_Script.Server.csproj — 0 ошибок, 0 предупреждений; MechanicsTester --cli — 71/71 PASSED.
+
+---
+
+### Сессия 2026-11-29 — Ручница (`hand_cannon`): 10% пробитие щита (−50% урона) и 5% сбивание пехотинца с ног
+
+- **Задача:** добавить для ручницы из актуального лодаута стрелка (`hand_cannon` в `ModuleData/dwdn_loadouts.xml`, без полевой артиллерии и `mp_gun_prototype`) серверные механики: (1) 10% шанс пробить щит (как активный блок `AttackBlockedWithShield`, так и щит за спиной `CollidedWithShieldOnBack`) с нанесением 50% от нормального урона по броне цели; (2) 5% шанс повалить пехотинца на землю при любом попадании, наносящем урон (включая пробитие щита; всадники и лошади исключены).
+- **Реализация в `ModuleData/scripts/DWDN_Script/DWDN_FirearmsBehavior.cs` (без Harmony, строго `!GameNetwork.IsClient`):**
+  1. Трекинг снарядов `hand_cannon` по `missileIndex` в `OnAgentShootMissile` (`_trackedHandCannonShots`) с очисткой просроченных записей в `OnMissionTick` (до раннего выхода `GameNetwork.IsDedicatedServer`) и сбросом в `ResetSmokeStateOnly()`.
+  2. `OnMissileHit`: при `AttackBlockedWithShield || CollidedWithShieldOnBack` по врагу-человеку с шансом 10% пересчитывает нормальный колющий урон по броне через `MissileTotalDamage`, масштабирование скорости и `StrikeMagnitudeModel.ComputeRawDamage`, умножает на `0.50f` (min 1), и сразу бросает 5% шанс `BlowFlags.KnockDown` для пехотинца (`IsHuman && !IsMount && !HasMount`) в том же `Blow`.
+  3. `OnAgentHit`: при обычном попадании с `blow.InflictedDamage > 0` по живому пехотинцу (`Health > 1f`) с шансом 5% ставит в очередь отложенный `Blow` с `BlowFlags.KnockDown | BlowFlags.NoSound` и `InflictedDamage = 1` (с предварительной компенсацией `+1f` HP, т.к. `Agent.HandleBlow` отбрасывает удары с 0 урона).
+  4. `OnPreMissionTick`: применяет очередь `_pendingBlows` под флагом `_isRegisteringSyntheticBlow` (без синхронного вызова `RegisterBlow` внутри нативных `[MBCallback]`).
+- **Верификация:** `DWDN_Script.Server.csproj` (.NET 8.0) — 0 ошибок, 0 предупреждений; `DWDN_Script.csproj` (.NET 4.7.2) скомпилировался чисто (копирование в `bin\Win64_Shipping_Client\DWDN_Script.dll` было заблокировано открытым `BannerlordLauncher`); `MechanicsTester --cli` — 40/40 PASSED; обновлён `docs/agents/firearms.md`.
+
+
+---
+
+### Сессия 2026-12-01 — Живая проба XML-частиц (Путь 1) и оптимизация производительности эффектов ручницы (Путь 2)
+
+- **Эмпирическая проба Пути 1 (`particle_systems_dwdn.xml` без `.tpac`):**
+  - В `ModuleData/particle_systems_dwdn.xml` были описаны кастомные `dwdn_handcannon_smoke` и `dwdn_handcannon_flash`, зарегистрированные в `ModuleData/project.mbproj` через `<file id="soln_particle_systems" ... type="particle_system"/>`.
+  - Автономный запуск клиента `Bannerlord.exe` с пробой `ParticleSystemManager.GetRuntimeIdByName(...)` подтвердил: **`dwdn_handcannon_smoke = -1`, `dwdn_handcannon_flash = -1`** (при `psys_smoke = 310`). **Факт для будущих ИИ:** релизный Bannerlord НЕ загружает самописные `particle_systems_*.xml` без запекания в `.tpac` через официальный Bannerlord Modding Kit; тестовый XML удалён, `project.mbproj` восстановлен.
+- **Реализованная оптимизация (Путь 2 в `ModuleData/scripts/DWDN_Script/DWDN_FirearmsBehavior.cs`, бэкап: `d:\banAImod\backups\firearm_smoke_opt_20261201\`):**
+  1. **Снижение числа эмиттеров и GPU overdraw:** на одиночном ближнем выстреле (`<45м`) число эмиттеров сокращено с **47 до 14** (`2× psys_game_blacksmith_flame` на `4.5x` + `1× invoker` на `2.2x` + `8× psys_smoke` + `3× prt_steam_bath` на `5.0x`).
+  2. **Адаптивный залповый режим (`VolleyThrottleThreshold = 6`):** при `>= 6` активных облаках в воздухе (или на дистанции `45–95м`) новые выстрелы переходят на облегчённый профиль из **5 эмиттеров** (`1× invoker` + `3× psys_smoke` + `1× prt_steam_bath`) без генерации процедурного 3D-меша и без динамического `Light`.
+  3. **Дальний LOD (`95–145м`):** 1 нативный `AddParticleSystemBurstByName("psys_smoke")` + искра (0 `GameEntity`, 0 нагрузки на тик); `> 145м` — пропуск.
+  4. **Лимиты сцены:** `MaxActiveClouds = 16`, `MaxActiveFlashLights = 4` (только ближе `35м`).
+  5. **Устранён потактовый C++/C# опрос:** удалён `HasAnyAliveParticles()` (ранее до 40 нативных вызовов на облако каждый кадр) — удаление выполняется строго по таймеру `cloud.Age >= cloud.MaxLifetime` (`8.5с` / `6.0с`).
+- **Верификация:** `DWDN_Script.csproj` (0 ошибок, 0 предупреждений), `DWDN_Script.Server.csproj` (0 ошибок, 0 предупреждений), `MechanicsTester --cli` (40/40 PASSED), `.\sync_all.ps1` выполнен успешно.
+
+
+---
