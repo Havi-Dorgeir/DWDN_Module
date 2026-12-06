@@ -3,7 +3,8 @@
 # ====================================================================
 
 # TaleWorlds Baked, Cached & Temp Packages (exceeds GitHub 100MB limit)
-AssetPackages/
+AssetPackages/*
+!AssetPackages/dwdn_lute_clips.tpac
 RuntimeDataCache/
 *.ptemp
 
@@ -40,6 +41,9 @@ DWDN_config.txt
 *.zip
 *.7z
 release_dist/
+
+# External full 148MB GM SoundFont (exceeds GitHub 100MB blob limit; bundled trimmed DWDN_Minstrel.sf2 is tracked)
+FluidR3_GM.sf2
 
 # Windows & OS Artifacts
 Thumbs.db

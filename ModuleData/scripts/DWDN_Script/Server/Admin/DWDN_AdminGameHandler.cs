@@ -30,8 +30,28 @@ namespace DWDN_Script.Server.Admin
         protected override void OnPlayerConnect(VirtualPlayer peer)
         {
             base.OnPlayerConnect(peer);
-            if (peer.Communicator is NetworkCommunicator netPeer)
+            if (peer?.Communicator is NetworkCommunicator netPeer)
             {
+                string playerId = peer.Id.ToString();
+                if (DWDN_AdminService.IsPlayerBanned(playerId))
+                {
+                    try
+                    {
+                        var disconnectInfo = netPeer.PlayerConnectionInfo?.GetParameter<TaleWorlds.MountAndBlade.Diamond.DisconnectInfo>("DisconnectInfo")
+                            ?? new TaleWorlds.MountAndBlade.Diamond.DisconnectInfo();
+                        disconnectInfo.Type = TaleWorlds.MountAndBlade.Diamond.DisconnectType.BannedByPoll;
+                        netPeer.PlayerConnectionInfo?.AddParameter("DisconnectInfo", disconnectInfo);
+                        netPeer.QuitFromMission = true;
+                        GameNetwork.AddNetworkPeerToDisconnectAsServer(netPeer);
+                        Debug.Print($"[DWDN Admin] Rejected banned player {peer.UserName} (ID: {playerId}).");
+                        return;
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.Print($"[DWDN Admin] Error rejecting banned player {peer.UserName}: {ex.Message}");
+                    }
+                }
+
                 DWDN_FieldArtilleryBehavior.SyncEnginesToPeer(netPeer);
                 if (DWDN_AdminService.IsAdmin(netPeer))
                 {
@@ -45,6 +65,10 @@ namespace DWDN_Script.Server.Admin
         protected override void OnPlayerDisconnect(VirtualPlayer peer)
         {
             base.OnPlayerDisconnect(peer);
+            if (peer?.Communicator is NetworkCommunicator netPeer)
+            {
+                DWDN_AdminService.OnPeerDisconnected(netPeer);
+            }
         }
 
         private void RegisterNetworkHandlers(GameNetwork.NetworkMessageHandlerRegisterer.RegisterMode mode)
@@ -54,7 +78,8 @@ namespace DWDN_Script.Server.Admin
                 GameNetwork.NetworkMessageHandlerRegisterer registerer = new GameNetwork.NetworkMessageHandlerRegisterer(mode);
                 registerer.Register<PlayerMessageAll>(HandleClientEventPlayerMessageAll);
                 registerer.Register<PlayerMessageTeam>(HandleClientEventPlayerMessageTeam);
-                registerer.Register<RequestAdminActionMessage>(HandleClientEventRequestAdminAction);
+                // RequestAdminActionMessage обрабатывается в DWDN_AdminBehavior (MissionNetwork),
+                // чтобы не терять регистрацию на сервере после смены карты.
             }
         }
 

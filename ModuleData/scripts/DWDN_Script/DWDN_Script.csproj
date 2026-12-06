@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
@@ -13,6 +13,28 @@
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
   </PropertyGroup>
+
+  <!--
+    Bannerlord game folder (Mount & Blade II Bannerlord) whose libraries the client
+    builds against. Configured as (highest priority first):
+      dotnet build -p:BannerlordDir="D:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord"
+      BANNERLORD_DIR environment variable
+      default — the module sits in <game>\Modules\<module>: five levels up
+      from the project (ModuleData\scripts\DWDN_Script).
+    The server build next door works the same way: BannerlordServerDir / BANNERLORD_SERVER_DIR.
+  -->
+  <PropertyGroup>
+    <BannerlordDir Condition=" '$(BannerlordDir)' == '' ">$(BANNERLORD_DIR)</BannerlordDir>
+    <BannerlordDir Condition=" '$(BannerlordDir)' == '' ">$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..\..\..\..'))</BannerlordDir>
+    <BannerlordClientBin>$(BannerlordDir)\bin\Win64_Shipping_Client</BannerlordClientBin>
+    <!-- Forward the dedicated-server folder into the child server build (the env var is inherited anyway). -->
+    <DWDN_ServerDirArg Condition=" '$(BannerlordServerDir)' != '' ">-p:BannerlordServerDir="$(BannerlordServerDir)"</DWDN_ServerDirArg>
+  </PropertyGroup>
+
+  <Target Name="DWDN_CheckClientLibs" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition=" !Exists('$(BannerlordClientBin)\TaleWorlds.MountAndBlade.dll') "
+           Text="Bannerlord client libraries not found in '$(BannerlordClientBin)'. Specify the game folder: dotnet build -p:BannerlordDir=&quot;...\Mount &amp; Blade II Bannerlord&quot; or the BANNERLORD_DIR environment variable." />
+  </Target>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
@@ -43,59 +65,59 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Xml" />
     <Reference Include="System.Numerics.Vectors">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\System.Numerics.Vectors.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\System.Numerics.Vectors.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Core">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Core.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Core.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.DotNet">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.DotNet.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.DotNet.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Engine">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Engine.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Engine.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.InputSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.InputSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.InputSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Library">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Library.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Library.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Localization">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Localization.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Localization.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.Diamond">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Diamond.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.Diamond.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.Multiplayer">
-      <HintPath>..\..\..\..\..\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.dll</HintPath>
+      <HintPath>$(BannerlordDir)\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Network">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Network.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Network.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.ObjectSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.ObjectSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.ObjectSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.PlayerServices">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.PlayerServices.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.PlayerServices.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.ScreenSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.ScreenSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.ScreenSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
@@ -103,43 +125,43 @@
   <!-- Клиентские UI-референсы (ТОЛЬКО для Клиента, отсутствуют на Dedicated Server) -->
   <ItemGroup Condition=" '$(Configuration)' != 'Server' ">
     <Reference Include="TaleWorlds.Core.ViewModelCollection">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Core.ViewModelCollection.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Core.ViewModelCollection.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.Engine.GauntletUI">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.Engine.GauntletUI.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.Engine.GauntletUI.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.GauntletUI">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.GauntletUI.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.GauntletUI.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.GauntletUI.Data">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.GauntletUI.Data.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.GauntletUI.Data.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.GauntletUI.PrefabSystem">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.GauntletUI.PrefabSystem.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.GauntletUI.PrefabSystem.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.GauntletUI.Widgets">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.GauntletUI.Widgets.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.GauntletUI.Widgets.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.View">
-      <HintPath>..\..\..\..\..\Modules\Native\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.View.dll</HintPath>
+      <HintPath>$(BannerlordDir)\Modules\Native\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.View.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.ViewModelCollection">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.ViewModelCollection.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.MountAndBlade.ViewModelCollection.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.TwoDimension">
-      <HintPath>..\..\..\..\..\bin\Win64_Shipping_Client\TaleWorlds.TwoDimension.dll</HintPath>
+      <HintPath>$(BannerlordClientBin)\TaleWorlds.TwoDimension.dll</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="TaleWorlds.MountAndBlade.Multiplayer.GauntletUI">
-      <HintPath>..\..\..\..\..\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.GauntletUI.dll</HintPath>
+      <HintPath>$(BannerlordDir)\Modules\Multiplayer\bin\Win64_Shipping_Client\TaleWorlds.MountAndBlade.Multiplayer.GauntletUI.dll</HintPath>
       <Private>False</Private>
     </Reference>
   </ItemGroup>
@@ -155,8 +177,17 @@
     <Compile Include="Common\Duchies\DWDN_ClassDefinition.cs" />
     <Compile Include="Common\Duchies\DWDN_LoadoutSelection.cs" />
     <Compile Include="Common\Duchies\DWDN_DuchyManager.cs" />
+    <Compile Include="Common\Admin\DWDN_AdminProtocol.cs" />
+    <Compile Include="Common\Behaviors\DWDN_MinstrelBehavior.cs" />
+    <Compile Include="Common\Minstrel\DWDN_MinstrelLogic.cs" />
+    <Compile Include="Common\Minstrel\DWDN_MinstrelPlaylist.cs" />
+    <Compile Include="Common\Minstrel\DWDN_InstrumentProfile.cs" />
+    <Compile Include="Common\Minstrel\DWDN_MidiParser.cs" />
+    <Compile Include="Common\Minstrel\DWDN_InstrumentNoteSelector.cs" />
     <Compile Include="Common\Network\DWDN_NetworkMessages.cs" />
     <Compile Include="Common\Network\DWDN_NetworkHelper.cs" />
+    <Compile Include="Common\Network\DWDN_PeerPerksCapacityGuard.cs" />
+    <Compile Include="Server\DWDN_CultureGuard.cs" />
     <Compile Include="Server\Behaviors\DWDN_ServerLoadoutBehavior.cs" />
     <Compile Include="Server\Admin\DWDN_AdminService.cs" />
     <Compile Include="Server\Admin\DWDN_AdminGameHandler.cs" />
@@ -167,7 +198,18 @@
   <!-- Клиентские исходники (UI, виджеты, клиентское поведение) -->
   <ItemGroup Condition=" '$(Configuration)' != 'Server' ">
     <Compile Include="DWDN_InputBehavior.cs" />
+    <Compile Include="Client\Audio\DWDN_Instrument3DSoundPlayer.cs" />
+    <Compile Include="Client\Audio\DWDN_MinstrelKeyboardMap.cs" />
+    <Compile Include="Client\Audio\DWDN_MinstrelCustomMidiCatalog.cs" />
     <Compile Include="Client\Behaviors\DWDN_ClientMissionComponent.cs" />
+    <Compile Include="Client\Behaviors\DWDN_HornGrip.cs" />
+    <Compile Include="Client\Behaviors\DWDN_HornMeshMasks.cs" />
+    <Compile Include="Client\Behaviors\DWDN_HornVisualController.cs" />
+    <Compile Include="Client\Behaviors\DWDN_InstrumentVisualCleanup.cs" />
+    <Compile Include="Client\Behaviors\DWDN_LuteVisualController.cs" />
+    <Compile Include="Client\Behaviors\DWDN_LuteVisualState.cs" />
+    <Compile Include="Client\Network\DWDN_LocalHostConfig.cs" />
+    <Compile Include="Client\Network\DWDN_LocalHostRedirector.cs" />
     <Compile Include="Client\UI\DWDN_PreviewInputs.cs" />
     <Compile Include="Client\UI\DWDN_PreviewBuilder.cs" />
     <Compile Include="Client\UI\DWDN_CharacterPreview.cs" />
@@ -179,11 +221,25 @@
     <Compile Include="Client\UI\DWDN_ClassSelectionVM.cs" />
     <Compile Include="Client\UI\DWDN_ArtilleryHitchVM.cs" />
     <Compile Include="Client\UI\DWDN_ArtilleryHitchView.cs" />
+    <Compile Include="Client\UI\DWDN_MinstrelVM.cs" />
+    <Compile Include="Client\UI\DWDN_MinstrelView.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminPanelVM.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminMissionView.cs" />
+    <Compile Include="Client\UI\Admin\DWDN_AdminPanelOptionProvider.cs" />
   </ItemGroup>
 
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+
+  <PropertyGroup>
+    <DWDNLuteClipBuilder>$(MSBuildProjectDirectory)\..\..\..\Tools\Build-LuteClips.ps1</DWDNLuteClipBuilder>
+    <DWDNLuteSourceClips>$(BannerlordDir)\Modules\Native\AssetPackages\animation_clips.tpac</DWDNLuteSourceClips>
+    <DWDNLuteClipPackage>$(MSBuildProjectDirectory)\..\..\..\AssetPackages\dwdn_lute_clips.tpac</DWDNLuteClipPackage>
+  </PropertyGroup>
+  <Target Name="DWDNBuildLuteClips" BeforeTargets="CoreCompile"
+          Inputs="$(DWDNLuteClipBuilder);$(DWDNLuteSourceClips)" Outputs="$(DWDNLuteClipPackage)"
+          Condition="'$(OS)' == 'Windows_NT'">
+    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(DWDNLuteClipBuilder)&quot; -NativeClips &quot;$(DWDNLuteSourceClips)&quot; -OutputPath &quot;$(DWDNLuteClipPackage)&quot;" />
+  </Target>
 
   <!--
     Серверная DLL (DWDN_Script.Server.dll) с Bannerlord v1.5.7 собирается ОТДЕЛЬНЫМ
@@ -191,8 +247,10 @@
     сервера: под .NET Framework 4.7.2 новый сервер её не загрузит. Прежняя
     конфигурация Server этого проекта снята. Клиентская сборка зовёт серверную
     следом, как и раньше; путь к серверу — см. шапку DWDN_Script.Server.csproj.
+    On a machine without a Dedicated Server the server build can be skipped:
+    dotnet build ... -p:DWDNSkipServerBuild=true
   -->
-  <Target Name="PostBuildServerNet8" AfterTargets="PostBuildEvent">
-    <Exec Command="dotnet build &quot;$(MSBuildProjectDirectory)\..\DWDN_Script.Server\DWDN_Script.Server.csproj&quot; -c Release" />
+  <Target Name="PostBuildServerNet8" AfterTargets="PostBuildEvent" Condition=" '$(DWDNSkipServerBuild)' != 'true' ">
+    <Exec Command="dotnet build &quot;$(MSBuildProjectDirectory)\..\DWDN_Script.Server\DWDN_Script.Server.csproj&quot; -c Release $(DWDN_ServerDirArg)" />
   </Target>
 </Project>

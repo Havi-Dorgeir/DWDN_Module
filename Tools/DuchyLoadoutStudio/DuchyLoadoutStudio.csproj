@@ -12,4 +12,7 @@
     <EmbeddedResource Remove="output\**" />
     <None Remove="output\**" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\DwdnTools.Common\DwdnToolsPaths.cs" Link="Common\DwdnToolsPaths.cs" />
+  </ItemGroup>
 </Project>

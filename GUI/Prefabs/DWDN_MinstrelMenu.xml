@@ -1,0 +1,208 @@
+<Prefab>
+  <Window>
+    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+      <Children>
+        <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="BlankWhiteSquare_9" Color="#000000FF" AlphaFactor="0.65" />
+        <Widget IsVisible="@IsLuteMode" WidthSizePolicy="Fixed" SuggestedWidth="720" HeightSizePolicy="Fixed" SuggestedHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center" Sprite="StdAssets\Popup\canvas">
+          <Children>
+            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="frame_9" ExtendLeft="18" ExtendTop="18" ExtendRight="18" ExtendBottom="18" DoNotAcceptEvents="true" />
+            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" MarginRight="20" MarginTop="14" MarginBottom="18" StackLayout.LayoutMethod="VerticalTopToBottom">
+              <Children>
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="40" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="10" Brush="Popup.Title.Text" Brush.TextHorizontalAlignment="Left" Brush.FontSize="28" Brush.TextVerticalAlignment="Center" Text="@MenuTitle" />
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="90" HeightSizePolicy="StretchToParent" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteClose">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Закрыть" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="12" MarginBottom="8" Sprite="StdAssets\Popup\divider" DoNotAcceptEvents="true" />
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="36" MarginBottom="8" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="8" Sprite="frame_small_9">
+                      <Children>
+                        <EditableTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" MarginRight="10" Text="@SearchQuery" Brush="Popup.Description.Text" Brush.FontSize="16" />
+                      </Children>
+                    </Widget>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="108" HeightSizePolicy="StretchToParent" MarginRight="8" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteClearSearch">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Сбросить" />
+                      </Children>
+                    </ButtonWidget>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="162" HeightSizePolicy="StretchToParent" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteRefreshCustom">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Обновить" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="19" MarginBottom="8" Brush="Popup.Description.Text" Brush.FontSize="12" Text="Поиск по названию или тегу. Custom MIDI: Documents\Mount and Blade II Bannerlord\Configs\DWDN_Minstrel\" />
+                <ScrollablePanel Id="LuteTrackScrollPanel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginBottom="8" AutoHideScrollBars="true" ClipRect="LuteTrackClip" InnerPanel="LuteTrackClip\LuteTrackList" VerticalScrollbar="LuteTrackScrollbar">
+                  <Children>
+                    <Widget Id="LuteTrackClip" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" ClipContents="true">
+                      <Children>
+                        <ListPanel Id="LuteTrackList" DataSource="{FilteredTracks}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                          <ItemTemplate>
+                            <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="46" MarginBottom="4" Brush="Popup.SelectionElement.Tuple" ClipContents="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelect" IsSelected="@IsSelected">
+                              <Children>
+                                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" MarginRight="12" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                  <Children>
+                                    <Widget WidthSizePolicy="Fixed" SuggestedWidth="18" HeightSizePolicy="StretchToParent">
+                                      <Children>
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@IsSelected" Brush="MPLobby.Clan.Title.Text" Brush.TextVerticalAlignment="Center" Text="›" />
+                                      </Children>
+                                    </Widget>
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                      <Children>
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="23" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="16" Text="@DisplayTitle" />
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="19" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="13" Text="@Subtitle" />
+                                      </Children>
+                                    </ListPanel>
+                                  </Children>
+                                </ListPanel>
+                              </Children>
+                            </ButtonWidget>
+                          </ItemTemplate>
+                        </ListPanel>
+                      </Children>
+                    </Widget>
+                    <ScrollbarWidget Id="LuteTrackScrollbar" WidthSizePolicy="Fixed" SuggestedWidth="22" HeightSizePolicy="StretchToParent" HorizontalAlignment="Right" Brush="Scrollbar.Vertical" UpdateChildrenStates="true" AlignmentAxis="Vertical" Handle="LuteTrackScrollHandle" MaxValue="100" MinValue="0">
+                      <Children>
+                        <ImageWidget Id="LuteTrackScrollHandle" WidthSizePolicy="Fixed" SuggestedWidth="20" MinHeight="30" HorizontalAlignment="Center" VerticalAlignment="Top" Brush="Scrollbar.Vertical.Handle" />
+                      </Children>
+                    </ScrollbarWidget>
+                  </Children>
+                </ScrollablePanel>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginBottom="4" IsVisible="@HasError" Brush="Popup.Description.Text" Brush.FontSize="13" Brush.FontColor="#F87171FF" Text="@ErrorText" />
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="24" MarginBottom="8" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="8" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="16" Text="@CurrentTrackDisplay" />
+                    <TextWidget WidthSizePolicy="Fixed" SuggestedWidth="128" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Right" Text="@PlaybackTimeDisplay" />
+                  </Children>
+                </ListPanel>
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="36" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="110" HeightSizePolicy="StretchToParent" IsEnabled="@CanPlaySelected" MarginRight="8" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecutePlaySelected">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Играть" />
+                      </Children>
+                    </ButtonWidget>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="142" HeightSizePolicy="StretchToParent" IsEnabled="@CanPause" MarginRight="8" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteTogglePause">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="@PauseButtonText" />
+                      </Children>
+                    </ButtonWidget>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="110" HeightSizePolicy="StretchToParent" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteStop">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Стоп" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+              </Children>
+            </ListPanel>
+          </Children>
+        </Widget>
+
+        <Widget IsVisible="@IsHornMode" WidthSizePolicy="Fixed" SuggestedWidth="440" HeightSizePolicy="Fixed" SuggestedHeight="360" HorizontalAlignment="Center" VerticalAlignment="Center" Sprite="StdAssets\Popup\canvas">
+          <Children>
+            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="frame_9" ExtendLeft="18" ExtendTop="18" ExtendRight="18" ExtendBottom="18" DoNotAcceptEvents="true" />
+            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" MarginRight="20" MarginTop="14" MarginBottom="18" StackLayout.LayoutMethod="VerticalTopToBottom">
+              <Children>
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="40" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="10" Brush="Popup.Title.Text" Brush.TextHorizontalAlignment="Left" Brush.FontSize="24" Brush.TextVerticalAlignment="Center" Text="@MenuTitle" />
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="90" HeightSizePolicy="StretchToParent" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteClose">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Закрыть" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="12" MarginBottom="8" Sprite="StdAssets\Popup\divider" DoNotAcceptEvents="true" />
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="36" MarginBottom="8" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="8" Sprite="frame_small_9">
+                      <Children>
+                        <EditableTextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" MarginRight="10" Text="@SearchQuery" Brush="Popup.Description.Text" Brush.FontSize="16" />
+                      </Children>
+                    </Widget>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="108" HeightSizePolicy="StretchToParent" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteClearSearch">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Сбросить" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+                <ScrollablePanel Id="HornTrackScrollPanel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginBottom="8" AutoHideScrollBars="true" ClipRect="HornTrackClip" InnerPanel="HornTrackClip\HornTrackList" VerticalScrollbar="HornTrackScrollbar">
+                  <Children>
+                    <Widget Id="HornTrackClip" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="26" ClipContents="true">
+                      <Children>
+                        <ListPanel Id="HornTrackList" DataSource="{FilteredTracks}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                          <ItemTemplate>
+                            <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="46" MarginBottom="4" Brush="Popup.SelectionElement.Tuple" ClipContents="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelect" IsSelected="@IsSelected">
+                              <Children>
+                                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="10" MarginRight="12" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                  <Children>
+                                    <Widget WidthSizePolicy="Fixed" SuggestedWidth="18" HeightSizePolicy="StretchToParent">
+                                      <Children>
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" IsVisible="@IsSelected" Brush="MPLobby.Clan.Title.Text" Brush.TextVerticalAlignment="Center" Text="›" />
+                                      </Children>
+                                    </Widget>
+                                    <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" StackLayout.LayoutMethod="VerticalTopToBottom">
+                                      <Children>
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="23" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="16" Text="@DisplayTitle" />
+                                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="19" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="13" Text="@Subtitle" />
+                                      </Children>
+                                    </ListPanel>
+                                  </Children>
+                                </ListPanel>
+                              </Children>
+                            </ButtonWidget>
+                          </ItemTemplate>
+                        </ListPanel>
+                      </Children>
+                    </Widget>
+                    <ScrollbarWidget Id="HornTrackScrollbar" WidthSizePolicy="Fixed" SuggestedWidth="22" HeightSizePolicy="StretchToParent" HorizontalAlignment="Right" Brush="Scrollbar.Vertical" UpdateChildrenStates="true" AlignmentAxis="Vertical" Handle="HornTrackScrollHandle" MaxValue="100" MinValue="0">
+                      <Children>
+                        <ImageWidget Id="HornTrackScrollHandle" WidthSizePolicy="Fixed" SuggestedWidth="20" MinHeight="30" HorizontalAlignment="Center" VerticalAlignment="Top" Brush="Scrollbar.Vertical.Handle" />
+                      </Children>
+                    </ScrollbarWidget>
+                  </Children>
+                </ScrollablePanel>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="22" MarginBottom="4" IsVisible="@HasError" Brush="Popup.Description.Text" Brush.FontSize="13" Brush.FontColor="#F87171FF" Text="@ErrorText" />
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="24" MarginBottom="8" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="8" ClipContents="true" Brush="Popup.Description.Text" Brush.FontSize="16" Text="@CurrentTrackDisplay" />
+                    <TextWidget WidthSizePolicy="Fixed" SuggestedWidth="128" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Right" Text="@PlaybackTimeDisplay" />
+                  </Children>
+                </ListPanel>
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="36" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="110" HeightSizePolicy="StretchToParent" IsEnabled="@CanPlaySelected" MarginRight="8" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecutePlaySelected">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Играть" />
+                      </Children>
+                    </ButtonWidget>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="142" HeightSizePolicy="StretchToParent" IsEnabled="@CanPause" MarginRight="8" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteTogglePause">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="@PauseButtonText" />
+                      </Children>
+                    </ButtonWidget>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="110" HeightSizePolicy="StretchToParent" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteStop">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextVerticalAlignment="Center" Brush.TextHorizontalAlignment="Center" Text="Стоп" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+              </Children>
+            </ListPanel>
+          </Children>
+        </Widget>
+      </Children>
+    </Widget>
+  </Window>
+</Prefab>

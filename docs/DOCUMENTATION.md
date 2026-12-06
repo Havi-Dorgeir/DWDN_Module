@@ -15,8 +15,10 @@
 ```text
 DWDN_TRYM/
 ├── SubModule.xml                  # Главный манифест модуля: точка входа C# и регистрация XML
-├── README.md                      # Краткое описание репозитория и установка
-├── DOCUMENTATION.md               # Данный мануал
+├── README.md                      # Краткое описание репозитория, сборка и выпуск
+├── AGENTS.md                      # Кодекс для ИИ-агентов: подсистемы мода и защита от крашей
+├── docs/                          # План, статус, бэклог, руководства, реверс движка, хроника
+│   └── DOCUMENTATION.md           # Данный мануал
 ├── .gitignore                     # Исключения бинарных кэшей и временных файлов
 │
 ├── bin/                           # Скомпилированные библиотеки для запуска
@@ -238,15 +240,17 @@ banreich.Classes.Add(strazhnik);
 
 ### Шаг 4. Компиляция и сборка проекта
 
-Откройте консоль PowerShell и выполните сборку двух конфигураций библиотеки:
+Откройте консоль PowerShell и выполните сборку клиента и сервера (команды работают из клона в любой папке):
 
 ```powershell
-# 1. Сборка клиентской версии (DWDN_Script.dll)
-dotnet build "E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRYM\ModuleData\scripts\DWDN_Script\DWDN_Script.csproj" -c Release
+# 1. Сборка клиентской версии (DWDN_Script.dll), автоматически тянет серверную DLL
+dotnet build ModuleData/scripts/DWDN_Script/DWDN_Script.csproj -c Release
 
-# 2. Сборка серверной версии (DWDN_Script.Server.dll)
-dotnet build "E:\SteamLibrary\steamapps\common\Mount & Blade II Bannerlord\Modules\DWDN_TRYM\ModuleData\scripts\DWDN_Script\DWDN_Script.csproj" -c Server
+# 2. Сборка серверной версии (.NET 8, DWDN_Script.Server.dll)
+dotnet build ModuleData/scripts/DWDN_Script.Server/DWDN_Script.Server.csproj -c Release
 ```
+
+Папка игры и выделенного сервера определяются автоматически (модуль в `<игра>\Modules\...`), либо задаются: `-p:BannerlordDir` / `BANNERLORD_DIR` и `-p:BannerlordServerDir` / `BANNERLORD_SERVER_DIR`. Без выделенного сервера добавьте `-p:DWDNSkipServerBuild=true` к сборке клиента.
 
 После успешной сборки (0 ошибок) скопируйте обновленные файлы в папку клиентского и выделенного сервера.
 
@@ -415,7 +419,7 @@ sequenceDiagram
 
 ## 7. Полевая Артиллерия и Система Артиллерийского Расчёта (`DWDN_FieldArtilleryBehavior.cs`)
 
-В модуль внедрён специализированный класс **«Артиллерист (Пушкарь)» (`mp_Artillerist`)**, конфигурационный файл **[`ModuleData/artillery_config.xml`](ModuleData/artillery_config.xml)** и серверно-клиентская система размещения и коллективного обслуживания полевых орудий ([`DWDN_FieldArtilleryBehavior.cs`](ModuleData/scripts/DWDN_Script/DWDN_FieldArtilleryBehavior.cs)).
+В модуль внедрён специализированный класс **«Артиллерист (Пушкарь)» (`mp_Artillerist`)**, конфигурационный файл **[`ModuleData/artillery_config.xml`](../ModuleData/artillery_config.xml)** и серверно-клиентская система размещения и коллективного обслуживания полевых орудий ([`DWDN_FieldArtilleryBehavior.cs`](../ModuleData/scripts/DWDN_Script/DWDN_FieldArtilleryBehavior.cs)).
 
 ### 1. Как спавнится пушка, как выбрать тип, количество и расположение
 * **Управление прямо в бою (для класса «Артиллерист»)**:
@@ -432,7 +436,7 @@ sequenceDiagram
     * Выводит в HUD список всех установленных орудий команды (`Активно: X / Max`), их **точные координаты `(X, Y, Z)`**, выбранный тип, остаток зарядов в ящике лафета (`8/14`) и число бойцов расчёта (`1/3`, `2/3`, `3/3`).
   * **`[Shift + N]` — Изменить лимит пушек на команду прямо в игре (`1..6 шт.`)**:
     * Позволяет на лету регулировать максимальное число орудий на команду (`1 -> 2 -> 3 -> 4 -> 5 -> 6`) и сразу сохраняет новое значение в `ModuleData/artillery_config.xml`!
-* **Настройка через файл [`ModuleData/artillery_config.xml`](ModuleData/artillery_config.xml) (без перекомпиляции DLL)**:
+* **Настройка через файл [`ModuleData/artillery_config.xml`](../ModuleData/artillery_config.xml) (без перекомпиляции DLL)**:
   * Атрибут `max_cannons_per_team="2"` задаёт максимальное число пушек на команду (как для установки на землю, так и для спавна стволов `dwdn_field_bombard` в `DWDN_ServerLoadoutBehavior.cs`).
   * Секция `<CannonTypes>` позволяет менять урон, радиус взрыва, запас ядер на лафете и время перезарядки каждого типа орудия.
   * Секция `<StaticMapSpawns>` позволяет прописать **фиксированные координаты авто-спавна пушек при старте карты**:

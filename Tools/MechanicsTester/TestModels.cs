@@ -47,6 +47,12 @@ namespace DWDN_MechanicsTester
         public TestAssertionException(string message) : base(message) { }
     }
 
+    /// <summary>Thrown when a test cannot run in the current environment (e.g. no dedicated server installed).</summary>
+    public class TestSkipException : Exception
+    {
+        public TestSkipException(string message) : base(message) { }
+    }
+
     public static class Assert
     {
         public static void IsTrue(bool condition, string message)
@@ -80,9 +86,56 @@ namespace DWDN_MechanicsTester
                 throw new TestAssertionException($"[FAIL] Объект оказался null: {message}");
         }
 
+        public static void IsNull(object? obj, string message)
+        {
+            if (obj != null)
+                throw new TestAssertionException($"[FAIL] Object is not null ('{obj}'): {message}");
+        }
+
         public static void Fail(string message)
         {
             throw new TestAssertionException($"[FAIL] {message}");
+        }
+
+        public static void Skip(string reason)
+        {
+            throw new TestSkipException($"[SKIP] {reason}");
+        }
+    }
+
+    /// <summary>
+    /// Shared single-execution template for all suites (stopwatch, Passed/Skipped/Failed mapping,
+    /// result registration). Suite classes must delegate here instead of copying this logic.
+    /// </summary>
+    public static class TestRunner
+    {
+        public static void RunTest(TestSuiteResult suite, string testName, Action testAction)
+        {
+            var tc = new TestCaseResult { Name = testName, SuiteName = suite.SuiteName };
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                testAction();
+                tc.Status = TestStatus.Passed;
+                tc.Message = "PASSED";
+            }
+            catch (TestSkipException skip)
+            {
+                tc.Status = TestStatus.Skipped;
+                tc.Message = skip.Message;
+            }
+            catch (Exception ex)
+            {
+                tc.Status = TestStatus.Failed;
+                tc.Message = ex.Message;
+                tc.StackTrace = ex.StackTrace;
+            }
+            finally
+            {
+                sw.Stop();
+                tc.DurationMs = sw.Elapsed.TotalMilliseconds;
+                suite.Results.Add(tc);
+            }
         }
     }
 }

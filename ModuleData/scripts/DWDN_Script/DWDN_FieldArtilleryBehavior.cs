@@ -35,7 +35,15 @@ namespace DWDN_Script
     /// </summary>
     public class DWDN_FieldArtilleryBehavior : MissionLogic
     {
-        public static int MaxCannonsPerTeam { get; set; } = 3;
+        public static int MaxCannonsTeam1 { get; set; } = 3;
+        public static int MaxCannonsTeam2 { get; set; } = 3;
+        public static int MaxCannonsPerTeam
+        {
+            get => MaxCannonsTeam1;
+            set { MaxCannonsTeam1 = value; MaxCannonsTeam2 = value; }
+        }
+        public static int GetMaxCannonsForSide(BattleSideEnum side) => side == BattleSideEnum.Defender ? MaxCannonsTeam2 : MaxCannonsTeam1;
+        public static int MaxCannonsPerPlayer { get; set; } = 1;
         public static float InteractRadius { get; private set; } = 3.5f;
         public static float DestroyCooldownSeconds { get; private set; } = 25.0f;
 
@@ -71,6 +79,7 @@ namespace DWDN_Script
             public bool IsHitched = true;
             public bool IsCombatState = false;
             public bool IsDestroyed = false;
+            public bool? LastKnownHasRider = null;
             public float SpawnTime = 0f;
             public float DestroyedTime = 0f;
             public float DestroyTimer => DestroyedTime;
@@ -87,21 +96,21 @@ namespace DWDN_Script
 
                 if (HorseAgent != null && HorseAgent.IsActive())
                 {
-                    try
+                    if (combat)
                     {
-                        if (combat)
-                        {
-                            // Освобождаем ограничение скорости у коня при распряжке
-                            HorseAgent.SetMaximumSpeedLimit(-1f, false);
-                        }
-                        else
-                        {
-                            // На марше конь движется строго шагом
-                            HorseAgent.SetMaximumSpeedLimit(2.2f, false);
-                        }
-                        HorseAgent.UpdateAgentProperties();
+                        // Освобождаем коня при распряжке (возвращаем флаги и скорость)
+                        ReleaseHitchedHorse(HorseAgent);
+                        LastKnownHasRider = null;
                     }
-                    catch { }
+                    else
+                    {
+                        // В упряжке снимаем флаги блуждания/бегства и ограничиваем скорость
+                        ApplyHitchedHorseKinematics(this, forceUpdate: true);
+                    }
+                }
+                else
+                {
+                    LastKnownHasRider = null;
                 }
 
                 // Включаем или выключаем кучу снарядов
@@ -233,6 +242,14 @@ namespace DWDN_Script
 
         public static IReadOnlyList<EngineInstance> ActiveEngines => _activeEngines;
 
+        public static List<EngineInstance> GetActiveEnginesSnapshot()
+        {
+            lock (_lockObject)
+            {
+                return new List<EngineInstance>(_activeEngines);
+            }
+        }
+
         public override void OnBehaviorInitialize()
         {
             base.OnBehaviorInitialize();
@@ -274,20 +291,21 @@ namespace DWDN_Script
         public override void OnRemoveBehavior()
         {
             UnregisterNetworkHandlers();
-            CleanupAllCannons();
+            ResetArtilleryStateOnly();
             base.OnRemoveBehavior();
         }
 
         protected override void OnEndMission()
         {
             base.OnEndMission();
-            CleanupAllCannons();
+            UnregisterNetworkHandlers();
+            ResetArtilleryStateOnly();
         }
 
         public override void OnClearScene()
         {
             base.OnClearScene();
-            CleanupAllCannons();
+            ResetArtilleryStateOnly();
         }
 
         // =========================================================================
@@ -309,6 +327,7 @@ namespace DWDN_Script
             {
                 DWDN_NetworkHelper.RegisterServerMessageHandler<SyncArtilleryDescendantsMessage>(HandleServerSyncDescendants);
                 DWDN_NetworkHelper.RegisterServerMessageHandler<SetArtilleryCombatStateMessage>(HandleServerCombatState);
+                DWDN_NetworkHelper.RegisterServerMessageHandler<ClearArtilleryMessage>(HandleServerClearArtillery);
                 _networkHandlersRegistered = true;
                 Debug.Print("[DWDN Artillery] Client message handlers registered.");
             }
@@ -327,6 +346,7 @@ namespace DWDN_Script
             {
                 DWDN_NetworkHelper.UnregisterServerMessageHandler<SyncArtilleryDescendantsMessage>(HandleServerSyncDescendants);
                 DWDN_NetworkHelper.UnregisterServerMessageHandler<SetArtilleryCombatStateMessage>(HandleServerCombatState);
+                DWDN_NetworkHelper.UnregisterServerMessageHandler<ClearArtilleryMessage>(HandleServerClearArtillery);
             }
             _networkHandlersRegistered = false;
         }
@@ -417,24 +437,19 @@ namespace DWDN_Script
             reason = "";
             lock (_lockObject)
             {
+                int limitForSide = GetMaxCannonsForSide(side);
                 int count = _activeEngines.Count(e => e.TeamSide == side && !e.IsDestroyed);
-                if (count >= MaxCannonsPerTeam)
+                if (count >= limitForSide)
                 {
-                    reason = $"Лимит артиллерии команды исчерпан ({count}/{MaxCannonsPerTeam}).";
+                    reason = $"Лимит артиллерии команды исчерпан ({count}/{limitForSide}). Вы вступили в расчёт.";
                     return false;
                 }
 
                 if (!string.IsNullOrEmpty(playerId))
                 {
-                    if (_activeEngines.Any(e => e.OwnerPlayerId == playerId && !e.IsDestroyed))
-                    {
-                        reason = "У вас уже есть активное орудие на поле боя.";
-                        return false;
-                    }
-
                     if (_playerLastEngineDestroyed.TryGetValue(playerId, out float destroyedAt))
                     {
-                        float passed = Mission.Current?.CurrentTime ?? 0f - destroyedAt;
+                        float passed = (Mission.Current?.CurrentTime ?? 0f) - destroyedAt;
                         if (passed < DestroyCooldownSeconds)
                         {
                             int left = (int)Math.Ceiling(DestroyCooldownSeconds - passed);
@@ -484,6 +499,10 @@ namespace DWDN_Script
                 {
                     mission.Scene.GetHeightAtPoint(position.AsVec2, BodyFlags.CommonCollisionExcludeFlags, ref groundZ);
                 }
+                if (float.IsNaN(groundZ) || float.IsInfinity(groundZ))
+                {
+                    groundZ = position.z;
+                }
                 position.z = groundZ;
 
                 MatrixFrame rootFrame = MatrixFrame.Identity;
@@ -498,7 +517,9 @@ namespace DWDN_Script
                     try
                     {
                         cartEntity = GameEntity.CreateEmpty(mission.Scene);
+#if !SERVER
                         cartEntity.AddMultiMesh(MetaMesh.GetCopy("bd_cart_a"));
+#endif
                         cartEntity.SetFrame(ref rootFrame);
                     }
                     catch (Exception ex)
@@ -573,10 +594,10 @@ namespace DWDN_Script
                     if (mo is DestructableComponent dc)
                     {
                         dc.BattleSide = BattleSideEnum.None;
+                        dc.CanBeDestroyedInitially = true;
                         if (spec.MaxHp > 0f)
                         {
                             dc.MaxHitPoint = spec.MaxHp;
-                            dc.HitPoint = spec.MaxHp;
                         }
                     }
                 }
@@ -592,7 +613,7 @@ namespace DWDN_Script
                 }
 
                 // 3. СПАВН ТЯГЛОВОЙ ЛОШАДИ ВПЕРЕДИ ОРУДИЯ
-                Vec3 horsePos = position + new Vec3(heading.x * 3.8f, heading.y * 3.8f, 0f);
+                Vec3 horsePos = position + new Vec3(heading.x * 4.0f, heading.y * 4.0f, 0f);
                 float hZ = horsePos.z;
                 try
                 {
@@ -617,6 +638,10 @@ namespace DWDN_Script
                 {
                     mission.Scene.GetHeightAtPoint(horsePos.AsVec2, BodyFlags.CommonCollisionExcludeFlags, ref hZ);
                 }
+                if (float.IsNaN(hZ) || float.IsInfinity(hZ))
+                {
+                    hZ = position.z;
+                }
                 horsePos.z = hZ;
 
                 Vec2 horseHeading = heading;
@@ -627,26 +652,26 @@ namespace DWDN_Script
                                       ?? MBObjectManager.Instance?.GetObject<ItemObject>("mp_chain_barding");
 
                 Agent horseAgent = null;
-                try
+                if (horseItem != null)
                 {
-                    horseAgent = mission.SpawnMonster(
-                        new ItemRosterElement(horseItem, 1),
-                        new ItemRosterElement(harnessItem, 1),
-                        horsePos,
-                        horseHeading,
-                        (int)teamSide
-                    );
-
-                    if (horseAgent != null)
+                    try
                     {
-                        // ЖЕСТКИЙ ЗАПРЕТ БЕГА И ГАЛОПА: ТОЛЬКО ШАГ
-                        horseAgent.SetMaximumSpeedLimit(2.2f, false);
-                        horseAgent.UpdateAgentProperties();
+                        ItemRosterElement harnessElement = harnessItem != null
+                            ? new ItemRosterElement(harnessItem, 1)
+                            : ItemRosterElement.Invalid;
+
+                        horseAgent = mission.SpawnMonster(
+                            new ItemRosterElement(horseItem, 1),
+                            harnessElement,
+                            horsePos,
+                            horseHeading,
+                            -1
+                        );
                     }
-                }
-                catch (Exception ex)
-                {
-                    Debug.Print($"[DWDN Artillery] Horse spawn exception: {ex.Message}");
+                    catch (Exception ex)
+                    {
+                        Debug.Print($"[DWDN Artillery] Horse spawn exception: {ex.Message}");
+                    }
                 }
 
                 MissionObject rootMissionObject = allObjects.FirstOrDefault();
@@ -672,6 +697,9 @@ namespace DWDN_Script
                     SpawnTime = mission?.CurrentTime ?? 0f
                 };
 
+                // Фиксируем тяглового коня на месте до посадки всадника
+                ApplyHitchedHorseKinematics(instance, forceUpdate: true);
+
                 _activeEngines.Add(instance);
 
                 // 4. СЕТЕВАЯ РАССЫЛКА ВСЕМ КЛИЕНТАМ
@@ -691,6 +719,19 @@ namespace DWDN_Script
                     GameNetwork.EndBroadcastModuleEvent(GameNetwork.EventBroadcastFlags.AddToMissionRecord, null);
                 }
 
+                // Выставляем HitPoint ПОСЛЕ рассылки SyncArtilleryDescendantsMessage,
+                // чтобы SyncObjectHitpoints приходил клиентам уже после регистрации MissionObjectId.
+                if (spec.MaxHp > 0f)
+                {
+                    for (int i = 0; i < allObjects.Count; i++)
+                    {
+                        if (allObjects[i] is DestructableComponent dc)
+                        {
+                            dc.HitPoint = spec.MaxHp;
+                        }
+                    }
+                }
+
                 Debug.Print($"[DWDN Artillery] Spawned {spec.Name} (ID: {engineId}, Cart: {spec.UsesCart}) with Draft Horse (Index: {horseAgent?.Index})");
                 return instance;
             }
@@ -704,10 +745,13 @@ namespace DWDN_Script
         {
             if (message == null || Mission.Current?.Scene == null) return;
 
-            lock (_lockObject)
+            try
             {
-                if (_activeEngines.Any(e => e.Id == message.EngineId)) return;
+                lock (_lockObject)
+                {
+                    if (_activeEngines.Any(e => e.Id == message.EngineId)) return;
 
+                LoadConfig();
                 var spec = GetSpecForType(message.PrefabName);
                 if (spec == null)
                 {
@@ -729,7 +773,9 @@ namespace DWDN_Script
                     try
                     {
                         cartEntity = GameEntity.CreateEmpty(Mission.Current.Scene);
+#if !SERVER
                         cartEntity.AddMultiMesh(MetaMesh.GetCopy("bd_cart_a"));
+#endif
                         cartEntity.SetFrame(ref rootFrame);
                     }
                     catch { }
@@ -796,6 +842,12 @@ namespace DWDN_Script
                     if (mo is DestructableComponent dc)
                     {
                         dc.BattleSide = BattleSideEnum.None;
+                        dc.CanBeDestroyedInitially = true;
+                        if (spec.MaxHp > 0f)
+                        {
+                            dc.MaxHitPoint = spec.MaxHp;
+                            dc.HitPoint = spec.MaxHp;
+                        }
                     }
                 }
 
@@ -807,17 +859,7 @@ namespace DWDN_Script
                 Agent horseAgent = null;
                 if (message.HorseAgentIndex >= 0)
                 {
-                    horseAgent = Mission.Current?.Agents?.FirstOrDefault(a => a.IsMount && a.Index == message.HorseAgentIndex)
-                                 ?? Mission.Current?.Agents?.FirstOrDefault(a => a.IsMount);
-                    if (horseAgent != null && horseAgent.IsActive())
-                    {
-                        try
-                        {
-                            horseAgent.SetMaximumSpeedLimit(2.2f, false);
-                            horseAgent.UpdateAgentProperties();
-                        }
-                        catch { }
-                    }
+                    horseAgent = Mission.Current?.Agents?.FirstOrDefault(a => a.IsMount && a.Index == message.HorseAgentIndex);
                 }
 
                 EngineInstance instance = new EngineInstance
@@ -840,8 +882,15 @@ namespace DWDN_Script
                     SpawnTime = Mission.Current?.CurrentTime ?? 0f
                 };
 
+                ApplyHitchedHorseKinematics(instance, forceUpdate: true);
+
                 _activeEngines.Add(instance);
                 Debug.Print($"[DWDN Artillery Client] Mirrored {spec.Name} (ID: {instance.Id}, Cart: {message.UsesCart})");
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.Print($"[DWDN Artillery Client] HandleServerSyncDescendants exception: {ex.Message}");
             }
         }
 
@@ -1013,37 +1062,43 @@ namespace DWDN_Script
         {
             if (message == null) return;
 
-            lock (_lockObject)
+            try
             {
-                var engine = _activeEngines.FirstOrDefault(e => e.Id == message.EngineId);
-                if (engine == null) return;
-
-                if (!message.IsCombatState && message.HorseAgentIndex >= 0)
+                lock (_lockObject)
                 {
-                    engine.HorseAgent = Mission.Current?.Agents?.FirstOrDefault(a => a.IsMount && a.Index == message.HorseAgentIndex)
-                                        ?? Mission.Current?.Agents?.FirstOrDefault(a => a.IsMount);
+                    var engine = _activeEngines.FirstOrDefault(e => e.Id == message.EngineId);
+                    if (engine == null) return;
+
+                    if (!message.IsCombatState && message.HorseAgentIndex >= 0)
+                    {
+                        engine.HorseAgent = Mission.Current?.Agents?.FirstOrDefault(a => a.IsMount && a.Index == message.HorseAgentIndex);
+                    }
+
+                    engine.SavedAmmo = message.RemainingAmmo;
+                    engine.SetCombatState(message.IsCombatState);
+
+                    if (message.IsCombatState)
+                    {
+                        engine.HorseAgent = null;
+                    }
+
+                    if (message.Frame.origin.LengthSquared > 0.01f)
+                    {
+                        engine.Frame = message.Frame;
+                        MatrixFrame f = message.Frame;
+                        engine.RootEntity?.SetFrame(ref f);
+                        engine.CartEntity?.SetFrame(ref f);
+                    }
+
+                    string msg = message.IsCombatState
+                        ? $"[DWDN Артиллерия] {engine.Spec.Name} приведен в боевое положение!"
+                        : $"[DWDN Артиллерия] {engine.Spec.Name} запряжен в походное положение!";
+                    InformationManager.DisplayMessage(new InformationMessage(msg, Colors.Green));
                 }
-
-                engine.SavedAmmo = message.RemainingAmmo;
-                engine.SetCombatState(message.IsCombatState);
-
-                if (message.IsCombatState)
-                {
-                    engine.HorseAgent = null;
-                }
-
-                if (message.Frame.origin.LengthSquared > 0.01f)
-                {
-                    engine.Frame = message.Frame;
-                    MatrixFrame f = message.Frame;
-                    engine.RootEntity?.SetFrame(ref f);
-                    engine.CartEntity?.SetFrame(ref f);
-                }
-
-                string msg = message.IsCombatState
-                    ? $"[DWDN Артиллерия] {engine.Spec.Name} приведен в боевое положение!"
-                    : $"[DWDN Артиллерия] {engine.Spec.Name} запряжен в походное положение!";
-                InformationManager.DisplayMessage(new InformationMessage(msg, Colors.Green));
+            }
+            catch (Exception ex)
+            {
+                Debug.Print($"[DWDN Artillery Client] HandleServerCombatState exception: {ex.Message}");
             }
         }
 
@@ -1054,6 +1109,8 @@ namespace DWDN_Script
         public override void OnMissionTick(float dt)
         {
             base.OnMissionTick(dt);
+
+            if (Mission == null || Mission.CurrentState != Mission.State.Continuing) return;
 
             _tickTimer += dt;
             if (_tickTimer < 0.033f) return;
@@ -1076,16 +1133,19 @@ namespace DWDN_Script
                         {
                             _playerLastEngineDestroyed[engine.OwnerPlayerId] = engine.DestroyedTime;
                         }
-                        if (engine.HorseAgent != null && engine.HorseAgent.IsActive())
-                        {
-                            try
-                            {
-                                engine.HorseAgent.SetMaximumSpeedLimit(-1f, false);
-                                engine.HorseAgent.UpdateAgentProperties();
-                            }
-                            catch { }
-                        }
+                        ReleaseHitchedHorse(engine.HorseAgent);
+                        engine.LastKnownHasRider = null;
                         engine.HorseAgent = null;
+
+                        // Если орудие утилизировано сервером (HitPoint обнулён без разрушения на обломки),
+                        // плавно скрываем сущность и на клиенте, чтобы не оставалось «призрака» с пустой полоской 0 ХП.
+                        if (GameNetwork.IsClient &&
+                            (engine.Destructable.CurrentState == null ||
+                             string.Equals(engine.Destructable.CurrentState.Name, "clean", StringComparison.OrdinalIgnoreCase)))
+                        {
+                            try { engine.RootEntity?.FadeOut(0.5f, false); } catch { }
+                            try { engine.CartEntity?.FadeOut(0.5f, false); } catch { }
+                        }
                         continue;
                     }
 
@@ -1098,15 +1158,8 @@ namespace DWDN_Script
                         {
                             _playerLastEngineDestroyed[engine.OwnerPlayerId] = engine.DestroyedTime;
                         }
-                        if (engine.HorseAgent != null && engine.HorseAgent.IsActive())
-                        {
-                            try
-                            {
-                                engine.HorseAgent.SetMaximumSpeedLimit(-1f, false);
-                                engine.HorseAgent.UpdateAgentProperties();
-                            }
-                            catch { }
-                        }
+                        ReleaseHitchedHorse(engine.HorseAgent);
+                        engine.LastKnownHasRider = null;
                         engine.HorseAgent = null;
                         continue;
                     }
@@ -1118,6 +1171,9 @@ namespace DWDN_Script
                         {
                             if (engine.HorseAgent != null && engine.HorseAgent.IsActive())
                             {
+                                // Удерживаем запряженного коня на месте без всадника и разрешаем шаг (2.2f) со всадником
+                                ApplyHitchedHorseKinematics(engine, forceUpdate: false);
+
                                 // Если у тягловой лошади нет всадника (артиллерист спешился или еще не сел), орудие не перемещается
                                 if (engine.HorseAgent.RiderAgent == null)
                                 {
@@ -1136,7 +1192,7 @@ namespace DWDN_Script
                                 Vec2 horseFwd = engine.HorseAgent.Frame.rotation.f.AsVec2.Normalized();
                                 if (horseFwd.LengthSquared < 0.01f || float.IsNaN(horseFwd.x) || float.IsInfinity(horseFwd.x)) horseFwd = new Vec2(0f, 1f);
 
-                                float hitchDistance = 3.6f;
+                                float hitchDistance = 4.0f;
                                 Vec3 targetPos = horsePos - new Vec3(horseFwd.x * hitchDistance, horseFwd.y * hitchDistance, 0f);
                                 targetPos.z = horsePos.z;
                                 try
@@ -1365,63 +1421,14 @@ namespace DWDN_Script
 
             if (!CanSpawnCannonForTeam(side, playerId, out string reason))
             {
-                // Если причина отказа - орудие от прошлой жизни игрока, утилизируем его и разрешаем спавн
-                bool canProceed = false;
-                lock (_lockObject)
+                // Живые орудия на поле боя НЕ деспавним ни при смене команды, ни при респавне:
+                // если лимит команды исчерпан или активен кулдаун — игрок просто выходит в бой как номер расчёта.
+                var netPeer = agent.MissionPeer?.GetNetworkPeer();
+                if (netPeer != null && !string.IsNullOrEmpty(reason))
                 {
-                    var existingEngine = _activeEngines.FirstOrDefault(e => e.OwnerPlayerId == playerId && !e.IsDestroyed);
-                    if (existingEngine != null)
-                    {
-                        // ЗАЩИТА: Если орудие создано менее 5 секунд назад, НЕ уничтожать его!
-                        float age = (Mission.Current?.CurrentTime ?? 0f) - existingEngine.SpawnTime;
-                        if (age < 5.0f)
-                        {
-                            return; // Орудие уже существует и только что создано
-                        }
-
-                        if (existingEngine.SiegeWeapon == null || existingEngine.SiegeWeapon.PilotAgent == null)
-                        {
-                            existingEngine.IsDestroyed = true;
-                            existingEngine.DestroyedTime = Mission.Current?.CurrentTime ?? 0f;
-                            try
-                            {
-                                if (existingEngine.Destructable != null)
-                                {
-                                    existingEngine.Destructable.HitPoint = 0f;
-                                }
-                                if (existingEngine.HorseAgent != null && existingEngine.HorseAgent.IsActive())
-                                {
-                                    existingEngine.HorseAgent.FadeOut(false, true);
-                                }
-                                if (existingEngine.RootEntity != null)
-                                {
-                                    existingEngine.RootEntity.FadeOut(0.5f, false);
-                                }
-                                if (existingEngine.CartEntity != null)
-                                {
-                                    existingEngine.CartEntity.FadeOut(0.5f, false);
-                                }
-                            }
-                            catch { }
-                        }
-                        else
-                        {
-                            existingEngine.OwnerPlayerId = "";
-                        }
-
-                        _playerLastEngineDestroyed.Remove(playerId);
-                        canProceed = true;
-                    }
+                    DWDN_Script.Server.Admin.DWDN_AdminService.SendToPeer(netPeer, reason);
                 }
-
-                if (!canProceed || !CanSpawnCannonForTeam(side, playerId, out reason))
-                {
-                    if (agent.IsPlayerControlled && !string.IsNullOrEmpty(reason))
-                    {
-                        InformationManager.DisplayMessage(new InformationMessage($"[DWDN Артиллерия] {reason}", Colors.Red));
-                    }
-                    return;
-                }
+                return;
             }
 
             Vec2 forward = agent.LookDirection.AsVec2.Normalized();
@@ -1437,11 +1444,6 @@ namespace DWDN_Script
                     _spawnedAgentIndices.Add(agent.Index);
                 }
 
-                if (engine.HorseAgent != null && agent.MountAgent == null)
-                {
-                    try { agent.Mount(engine.HorseAgent); } catch { }
-                }
-
                 if (agent.IsPlayerControlled)
                 {
                     InformationManager.DisplayMessage(new InformationMessage(
@@ -1455,6 +1457,75 @@ namespace DWDN_Script
         // =========================================================================
         // ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ
         // =========================================================================
+
+        private const AgentFlag AutonomousMountBehaviorFlags =
+            AgentFlag.CanWander |
+            AgentFlag.RunsAwayWhenHit |
+            AgentFlag.CanGetScared |
+            AgentFlag.CanRetreat |
+            AgentFlag.MoveAsHerd;
+
+        private const AgentFlag DefaultMountBehaviorFlags =
+            AgentFlag.CanWander |
+            AgentFlag.RunsAwayWhenHit;
+
+        private static void ReleaseHitchedHorse(Agent horse)
+        {
+            if (horse == null || !horse.IsActive()) return;
+            try
+            {
+                AgentFlag flags = horse.GetAgentFlags();
+                if ((flags & DefaultMountBehaviorFlags) != DefaultMountBehaviorFlags)
+                {
+                    horse.SetAgentFlags(flags | DefaultMountBehaviorFlags);
+                }
+                horse.SetMaximumSpeedLimit(-1f, false);
+                horse.UpdateAgentProperties();
+            }
+            catch { }
+        }
+
+        private static void ApplyHitchedHorseKinematics(EngineInstance engine, bool forceUpdate = false)
+        {
+            if (engine == null || !engine.IsHitched) return;
+            Agent horse = engine.HorseAgent;
+            if (horse == null || !horse.IsActive()) return;
+
+            try
+            {
+                // Снимаем нативные флаги блуждания/панического бегства (паттерн TaleWorlds AnimalSpawnSettings)
+                AgentFlag flags = horse.GetAgentFlags();
+                if ((flags & AutonomousMountBehaviorFlags) != 0)
+                {
+                    horse.SetAgentFlags(flags & ~AutonomousMountBehaviorFlags);
+                }
+
+                bool hasRider = horse.RiderAgent != null;
+                if (!hasRider)
+                {
+                    if (forceUpdate || engine.LastKnownHasRider != false)
+                    {
+                        horse.SetMaximumSpeedLimit(0.0001f, false);
+                        horse.UpdateAgentProperties();
+                        engine.LastKnownHasRider = false;
+                    }
+                    horse.MovementInputVector = Vec2.Zero;
+                    horse.DisableScriptedMovement();
+                    horse.StopRetreating();
+                    horse.SetAlarmState(Agent.AIStateFlag.None);
+                }
+                else
+                {
+                    if (forceUpdate || engine.LastKnownHasRider != true)
+                    {
+                        horse.SetMaximumSpeedLimit(2.2f, false);
+                        horse.UpdateAgentProperties();
+                        engine.LastKnownHasRider = true;
+                    }
+                }
+            }
+            catch { }
+        }
 
         public static EngineTypeSpec GetSpecForWeaponItem(string id) => GetSpecForType(id);
 
@@ -1560,15 +1631,81 @@ namespace DWDN_Script
             catch { }
         }
 
-        public static void CleanupAllCannons()
+        /// <summary>
+        /// Безопасная очистка только управляемых структур при OnClearScene / OnEndMission / OnRemoveBehavior.
+        /// Не вызывает Remove(0) и FadeOut() во время сброса миссии, так как движок уже разослал ClearMission
+        /// и сам уничтожает все MissionObject и Agent — повторные нативные вызовы шлют MPSGE_agent_routed
+        /// после ClearMission и роняют клиентов с 0xC0000005.
+        /// </summary>
+        public static void ResetArtilleryStateOnly()
         {
             lock (_lockObject)
             {
-                foreach (var e in _activeEngines)
+                _activeEngines.Clear();
+                _playerLastEngineDestroyed.Clear();
+                _spawnedAgentIndices.Clear();
+            }
+        }
+
+        private static void HandleServerClearArtillery(ClearArtilleryMessage message)
+        {
+            CleanupAllCannonsLocal();
+        }
+
+        /// <summary>
+        /// Force-clears all active field artillery engines mid-mission (e.g. via !clearcannons).
+        /// </summary>
+        public static void CleanupAllCannons()
+        {
+            CleanupAllCannonsLocal();
+            if (GameNetwork.IsServer)
+            {
+                try
                 {
-                    try { e.RootEntity?.Remove(0); } catch { }
-                    try { e.CartEntity?.Remove(0); } catch { }
-                    try { e.HorseAgent?.FadeOut(true, true); } catch { }
+                    GameNetwork.BeginBroadcastModuleEvent();
+                    GameNetwork.WriteMessage(new ClearArtilleryMessage());
+                    GameNetwork.EndBroadcastModuleEvent(GameNetwork.EventBroadcastFlags.None);
+                }
+                catch { }
+            }
+        }
+
+        private static void CleanupAllCannonsLocal()
+        {
+            lock (_lockObject)
+            {
+                bool canModifyScene = Mission.Current != null && Mission.Current.CurrentState == Mission.State.Continuing;
+                if (canModifyScene)
+                {
+                    foreach (var e in _activeEngines)
+                    {
+                        if (e == null) continue;
+                        try
+                        {
+                            if (e.RootEntity != null && e.RootEntity.Pointer != UIntPtr.Zero && e.RootEntity.Scene != null)
+                            {
+                                e.RootEntity.Remove(0);
+                            }
+                        }
+                        catch { }
+                        try
+                        {
+                            if (e.CartEntity != null && e.CartEntity.Pointer != UIntPtr.Zero && e.CartEntity.Scene != null)
+                            {
+                                e.CartEntity.Remove(0);
+                            }
+                        }
+                        catch { }
+                        try
+                        {
+                            if (GameNetwork.IsServer && e.HorseAgent != null && e.HorseAgent.IsActive())
+                            {
+                                e.HorseAgent.FadeOut(true, true);
+                            }
+                        }
+                        catch { }
+                        e.HorseAgent = null;
+                    }
                 }
                 _activeEngines.Clear();
                 _playerLastEngineDestroyed.Clear();
@@ -1598,6 +1735,13 @@ namespace DWDN_Script
                         engine.DescendantObjectIds
                     ));
                     GameNetwork.EndModuleEventAsServer();
+
+                    if (engine.Destructable != null)
+                    {
+                        GameNetwork.BeginModuleEventAsServer(peer);
+                        GameNetwork.WriteMessage(new NetworkMessages.FromServer.SyncObjectHitpoints(engine.Destructable.Id, engine.Destructable.HitPoint));
+                        GameNetwork.EndModuleEventAsServer();
+                    }
 
                     if (engine.IsCombatState)
                     {

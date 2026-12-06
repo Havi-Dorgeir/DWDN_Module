@@ -1,7 +1,7 @@
 <Module>
 	<Name value="Daewden module"/>
 	<Id value="DWDN_TRY"/>
-	<Version value="v1.1.0"/>
+	<Version value="v1.2.0"/>
 	<DefaultModule value="false"/>
 	<ModuleCategory value="Multiplayer"/>
 	<Official value="false"/>
@@ -34,6 +34,9 @@
 		</XmlNode>
 		<XmlNode>
 			<XmlName id="WeaponDescriptions" path="weapon_descriptions" />
+		</XmlNode>
+		<XmlNode>
+			<XmlName id="ItemUsageSets" path="item_usage_sets" />
 		</XmlNode>
 		<XmlNode>
 			<XmlName id="CraftingPieces" path="crafting_pieces" />
