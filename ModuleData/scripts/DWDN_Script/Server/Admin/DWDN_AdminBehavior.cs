@@ -119,7 +119,14 @@ namespace DWDN_Script.Server.Admin
             if (_tickTimer >= 0.5f)
             {
                 _tickTimer = 0f;
-                DWDN_AdminService.TickMission(dt);
+                try
+                {
+                    DWDN_AdminService.TickMission(dt);
+                }
+                catch (Exception ex)
+                {
+                    Debug.Print($"[DWDN Admin] TickMission error: {ex.Message}");
+                }
             }
         }
 
@@ -144,36 +151,43 @@ namespace DWDN_Script.Server.Admin
             base.OnAgentHit(affectedAgent, affectorAgent, in affectorWeapon, in blow, in attackCollisionData);
 
             if (!GameNetwork.IsServer) return;
-            if (affectedAgent == null || !affectedAgent.IsActive()) return;
-
-            // Защита от урона во время ивент-паузы
-            if (DWDN_AdminService.IsEventPaused)
+            try
             {
-                affectedAgent.Health = affectedAgent.HealthLimit;
-                return;
-            }
+                if (affectedAgent == null || !affectedAgent.IsActive()) return;
 
-            // Защита от урона на разминке, если админ отключил WarmupDamage
-            if (!DWDN_AdminService.IsWarmupDamageEnabled)
-            {
-                var warmup = Mission?.GetMissionBehavior<MultiplayerWarmupComponent>();
-                if (warmup != null && warmup.IsInWarmup)
+                // Protect agents from damage during event pause
+                if (DWDN_AdminService.IsEventPaused)
                 {
                     affectedAgent.Health = affectedAgent.HealthLimit;
                     return;
                 }
-            }
 
-            // Если у агента или его всадника включен режим бога, мгновенно восполняем здоровье
-            NetworkCommunicator netPeer = affectedAgent.MissionPeer?.GetNetworkPeer();
-            if (netPeer == null && affectedAgent.RiderAgent != null)
-            {
-                netPeer = affectedAgent.RiderAgent.MissionPeer?.GetNetworkPeer();
-            }
+                // Protect agents during warmup if WarmupDamage is disabled
+                if (!DWDN_AdminService.IsWarmupDamageEnabled)
+                {
+                    var warmup = Mission?.GetMissionBehavior<MultiplayerWarmupComponent>();
+                    if (warmup != null && warmup.IsInWarmup)
+                    {
+                        affectedAgent.Health = affectedAgent.HealthLimit;
+                        return;
+                    }
+                }
 
-            if (netPeer != null && DWDN_AdminService.IsGodMode(netPeer))
+                // Restore health immediately for GodMode peers or their mounts
+                NetworkCommunicator netPeer = affectedAgent.MissionPeer?.GetNetworkPeer();
+                if (netPeer == null && affectedAgent.RiderAgent != null)
+                {
+                    netPeer = affectedAgent.RiderAgent.MissionPeer?.GetNetworkPeer();
+                }
+
+                if (netPeer != null && DWDN_AdminService.IsGodMode(netPeer))
+                {
+                    affectedAgent.Health = affectedAgent.HealthLimit;
+                }
+            }
+            catch (Exception ex)
             {
-                affectedAgent.Health = affectedAgent.HealthLimit;
+                Debug.Print($"[DWDN Admin] OnAgentHit error: {ex.Message}");
             }
         }
     }

@@ -242,6 +242,14 @@ namespace DWDN_Script
 
         public static IReadOnlyList<EngineInstance> ActiveEngines => _activeEngines;
 
+        public static List<EngineInstance> GetActiveEnginesSnapshot()
+        {
+            lock (_lockObject)
+            {
+                return new List<EngineInstance>(_activeEngines);
+            }
+        }
+
         public override void OnBehaviorInitialize()
         {
             base.OnBehaviorInitialize();
@@ -319,6 +327,7 @@ namespace DWDN_Script
             {
                 DWDN_NetworkHelper.RegisterServerMessageHandler<SyncArtilleryDescendantsMessage>(HandleServerSyncDescendants);
                 DWDN_NetworkHelper.RegisterServerMessageHandler<SetArtilleryCombatStateMessage>(HandleServerCombatState);
+                DWDN_NetworkHelper.RegisterServerMessageHandler<ClearArtilleryMessage>(HandleServerClearArtillery);
                 _networkHandlersRegistered = true;
                 Debug.Print("[DWDN Artillery] Client message handlers registered.");
             }
@@ -337,6 +346,7 @@ namespace DWDN_Script
             {
                 DWDN_NetworkHelper.UnregisterServerMessageHandler<SyncArtilleryDescendantsMessage>(HandleServerSyncDescendants);
                 DWDN_NetworkHelper.UnregisterServerMessageHandler<SetArtilleryCombatStateMessage>(HandleServerCombatState);
+                DWDN_NetworkHelper.UnregisterServerMessageHandler<ClearArtilleryMessage>(HandleServerClearArtillery);
             }
             _networkHandlersRegistered = false;
         }
@@ -1637,10 +1647,30 @@ namespace DWDN_Script
             }
         }
 
+        private static void HandleServerClearArtillery(ClearArtilleryMessage message)
+        {
+            CleanupAllCannonsLocal();
+        }
+
         /// <summary>
-        /// Принудительная очистка орудий посреди активной миссии (например, админ-командой !clearcannons).
+        /// Force-clears all active field artillery engines mid-mission (e.g. via !clearcannons).
         /// </summary>
         public static void CleanupAllCannons()
+        {
+            CleanupAllCannonsLocal();
+            if (GameNetwork.IsServer)
+            {
+                try
+                {
+                    GameNetwork.BeginBroadcastModuleEvent();
+                    GameNetwork.WriteMessage(new ClearArtilleryMessage());
+                    GameNetwork.EndBroadcastModuleEvent(GameNetwork.EventBroadcastFlags.None);
+                }
+                catch { }
+            }
+        }
+
+        private static void CleanupAllCannonsLocal()
         {
             lock (_lockObject)
             {
