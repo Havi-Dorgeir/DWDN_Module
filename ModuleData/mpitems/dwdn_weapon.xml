@@ -157,7 +157,7 @@
 	<!-- ========================================================================= -->
 
 	<!-- 1. Полевая Бомбарда (Основное орудие 1-го номера расчёта — Наводчика) -->
-	<Item multiplayer_item="true" id="dwdn_field_bombard" name="{=*}Полевая Бомбарда" body_name="bo_composite_crossbows" mesh="crossbow_e" culture="Culture.vlandia" value="1" is_merchandise="false" weight="11.5" appearance="1" difficulty="0" Type="Crossbow" AmmoOffset="0.0, 0.02131, 0.22975" item_holsters="crossbow_back:bow_hip:mace_right_hip:bow_hip_2" holster_position_shift="0.02,0,-0.4">
+	<Item multiplayer_item="true" id="dwdn_field_bombard" name="{=*}Полевая Бомбарда" body_name="bo_composite_crossbows" mesh="crossbow_e" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="11.5" appearance="1" difficulty="0" Type="Crossbow" AmmoOffset="0.0, 0.02131, 0.22975" item_holsters="crossbow_back:bow_hip:mace_right_hip:bow_hip_2" holster_position_shift="0.02,0,-0.4">
 		<ItemComponent>
 			<Weapon weapon_class="Crossbow" ammo_class="Bolt" missile_speed="118" accuracy="55" thrust_damage="140" thrust_speed="12" speed_rating="10" weapon_length="125" ammo_limit="1" thrust_damage_type="Blunt" item_usage="crossbow" reload_phase_count="2" physics_material="wood_weapon" center_of_mass="0,0,0.4">
 				<WeaponFlags RangedWeapon="true" BonusAgainstShield="true" CanPenetrateShield="true" CanKnockDown="true" MultiplePenetration="true" AffectsAreaBig="true" CanKillEvenIfBlunt="true" AmmoSticksWhenShot="false" AttachAmmoToVisual="false" CantReloadOnHorseback="true" NotUsableWithOneHand="true" TwoHandIdleOnMount="true" />
@@ -205,7 +205,7 @@
 	</Item>
 
 	<!-- 6. Осадная Мортира (Тяжёлое навесное орудие для поражения укреплений и навесного огня) -->
-	<Item multiplayer_item="true" id="dwdn_siege_mortar" name="{=*}Осадная Мортира" body_name="bo_composite_crossbows" mesh="crossbow_e" culture="Culture.vlandia" value="1" is_merchandise="false" weight="14.0" appearance="1" difficulty="0" Type="Crossbow" AmmoOffset="0.0, 0.02131, 0.22975" item_holsters="crossbow_back:bow_hip:mace_right_hip:bow_hip_2" holster_position_shift="0.02,0,-0.4">
+	<Item multiplayer_item="true" id="dwdn_siege_mortar" name="{=*}Осадная Мортира" body_name="bo_composite_crossbows" mesh="crossbow_e" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="14.0" appearance="1" difficulty="0" Type="Crossbow" AmmoOffset="0.0, 0.02131, 0.22975" item_holsters="crossbow_back:bow_hip:mace_right_hip:bow_hip_2" holster_position_shift="0.02,0,-0.4">
 		<ItemComponent>
 			<Weapon weapon_class="Crossbow" ammo_class="Bolt" missile_speed="85" accuracy="40" thrust_damage="180" thrust_speed="10" speed_rating="8" weapon_length="110" ammo_limit="1" thrust_damage_type="Blunt" item_usage="crossbow" reload_phase_count="2" physics_material="wood_weapon" center_of_mass="0,0,0.4">
 				<WeaponFlags RangedWeapon="true" BonusAgainstShield="true" CanPenetrateShield="true" CanKnockDown="true" MultiplePenetration="true" AffectsAreaBig="true" CanKillEvenIfBlunt="true" AmmoSticksWhenShot="false" AttachAmmoToVisual="false" CantReloadOnHorseback="true" NotUsableWithOneHand="true" TwoHandIdleOnMount="true" />
@@ -215,7 +215,7 @@
 	</Item>
 
 	<!-- 7. Полевая Кулеврина (Дальнобойное настильное орудие повышенной точности) -->
-	<Item multiplayer_item="true" id="dwdn_culverin" name="{=*}Полевая Кулеврина" body_name="bo_composite_crossbows" mesh="crossbow_e" culture="Culture.vlandia" value="1" is_merchandise="false" weight="10.5" appearance="1" difficulty="0" Type="Crossbow" AmmoOffset="0.0, 0.02131, 0.22975" item_holsters="crossbow_back:bow_hip:mace_right_hip:bow_hip_2" holster_position_shift="0.02,0,-0.4">
+	<Item multiplayer_item="true" id="dwdn_culverin" name="{=*}Полевая Кулеврина" body_name="bo_composite_crossbows" mesh="crossbow_e" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="10.5" appearance="1" difficulty="0" Type="Crossbow" AmmoOffset="0.0, 0.02131, 0.22975" item_holsters="crossbow_back:bow_hip:mace_right_hip:bow_hip_2" holster_position_shift="0.02,0,-0.4">
 		<ItemComponent>
 			<Weapon weapon_class="Crossbow" ammo_class="Bolt" missile_speed="135" accuracy="70" thrust_damage="150" thrust_speed="14" speed_rating="12" weapon_length="135" ammo_limit="1" thrust_damage_type="Pierce" item_usage="crossbow" reload_phase_count="2" physics_material="wood_weapon" center_of_mass="0,0,0.4">
 				<WeaponFlags RangedWeapon="true" BonusAgainstShield="true" CanPenetrateShield="true" CanKnockDown="true" MultiplePenetration="true" AffectsAreaBig="true" CanKillEvenIfBlunt="true" AmmoSticksWhenShot="false" AttachAmmoToVisual="false" CantReloadOnHorseback="true" NotUsableWithOneHand="true" TwoHandIdleOnMount="true" />
@@ -225,7 +225,7 @@
 	</Item>
 
 	<!-- 8. Заявка: Передвижной Онагр (Мобильный камнемёт на колёсах) -->
-	<Item multiplayer_item="true" id="dwdn_order_mangonel" name="{=*}Заявка: Передвижной Онагр" body_name="bo_throwing_stone_01" holster_body_name="bo_axe_short" holster_mesh="stone_holster" holster_mesh_with_weapon="stone_holster" mesh="throwing_stone" culture="Culture.vlandia" value="1" is_merchandise="false" weight="0.1" appearance="0.1" Type="Thrown" item_holsters="throwing_stone:throwing_stone_2">
+	<Item multiplayer_item="true" id="dwdn_order_mangonel" name="{=*}Заявка: Передвижной Онагр" body_name="bo_throwing_stone_01" holster_body_name="bo_axe_short" holster_mesh="stone_holster" holster_mesh_with_weapon="stone_holster" mesh="throwing_stone" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="0.1" appearance="0.1" Type="Thrown" item_holsters="throwing_stone:throwing_stone_2">
 		<ItemComponent>
 			<Weapon weapon_class="Stone" ammo_class="Stone" stack_amount="1" physics_material="missile" accuracy="100" thrust_speed="10" speed_rating="10" missile_speed="1" weapon_length="10" thrust_damage="0" item_usage="stone" passby_sound_code="">
 				<WeaponFlags Consumable="false" />
@@ -234,7 +234,7 @@
 	</Item>
 
 	<!-- 9. Заявка: Передвижная Баллиста (Мобильный стреломёт на колёсах) -->
-	<Item multiplayer_item="true" id="dwdn_order_ballista" name="{=*}Заявка: Передвижная Баллиста" body_name="bo_throwing_stone_01" holster_body_name="bo_axe_short" holster_mesh="stone_holster" holster_mesh_with_weapon="stone_holster" mesh="throwing_stone" culture="Culture.vlandia" value="1" is_merchandise="false" weight="0.1" appearance="0.1" Type="Thrown" item_holsters="throwing_stone:throwing_stone_2">
+	<Item multiplayer_item="true" id="dwdn_order_ballista" name="{=*}Заявка: Передвижная Баллиста" body_name="bo_throwing_stone_01" holster_body_name="bo_axe_short" holster_mesh="stone_holster" holster_mesh_with_weapon="stone_holster" mesh="throwing_stone" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="0.1" appearance="0.1" Type="Thrown" item_holsters="throwing_stone:throwing_stone_2">
 		<ItemComponent>
 			<Weapon weapon_class="Stone" ammo_class="Stone" stack_amount="1" physics_material="missile" accuracy="100" thrust_speed="10" speed_rating="10" missile_speed="1" weapon_length="10" thrust_damage="0" item_usage="stone" passby_sound_code="">
 				<WeaponFlags Consumable="false" />
@@ -243,7 +243,7 @@
 	</Item>
 
 	<!-- 10. Ручная Граната (Осколочно-фугасная бомба с фитилём) -->
-	<Item multiplayer_item="true" id="dwdn_grenade" name="{=*}Ручная Граната" body_name="bo_throwing_stone_01" holster_body_name="bo_axe_short" holster_mesh="stone_holster" holster_mesh_with_weapon="stone_holster" mesh="throwing_stone" culture="Culture.vlandia" value="1" is_merchandise="false" weight="1.2" appearance="0.1" Type="Thrown" item_holsters="throwing_stone:throwing_stone_2">
+	<Item multiplayer_item="true" id="dwdn_grenade" name="{=*}Ручная Граната" body_name="bo_throwing_stone_01" holster_body_name="bo_axe_short" holster_mesh="stone_holster" holster_mesh_with_weapon="stone_holster" mesh="throwing_stone" culture="Culture.neutral_culture" value="1" is_merchandise="false" weight="1.2" appearance="0.1" Type="Thrown" item_holsters="throwing_stone:throwing_stone_2">
 		<ItemComponent>
 			<Weapon weapon_class="Stone" ammo_class="Stone" stack_amount="2" physics_material="burning_jar" accuracy="90" thrust_speed="82" speed_rating="102" missile_speed="26" weapon_length="10" thrust_damage="15" item_usage="stone" rotation="100,30,20" passby_sound_code="" trail_particle_name="psys_game_sparkle_a" rotation_speed="0, -3.0, 0">
 				<WeaponFlags RangedWeapon="true" Consumable="true" AutoReload="true" UnloadWhenSheathed="true" UseHandAsThrowBase="true" LeavesTrail="true" AmmoBreaksOnBounceBack="true" AmmoSticksWhenShot="false" AttachAmmoToVisual="false" CanKnockDown="true" />

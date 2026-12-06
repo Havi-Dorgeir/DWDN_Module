@@ -187,6 +187,7 @@
     <Compile Include="Common\Network\DWDN_NetworkMessages.cs" />
     <Compile Include="Common\Network\DWDN_NetworkHelper.cs" />
     <Compile Include="Common\Network\DWDN_PeerPerksCapacityGuard.cs" />
+    <Compile Include="Server\DWDN_CultureGuard.cs" />
     <Compile Include="Server\Behaviors\DWDN_ServerLoadoutBehavior.cs" />
     <Compile Include="Server\Admin\DWDN_AdminService.cs" />
     <Compile Include="Server\Admin\DWDN_AdminGameHandler.cs" />
