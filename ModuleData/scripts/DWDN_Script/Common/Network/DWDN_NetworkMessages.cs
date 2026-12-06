@@ -732,4 +732,20 @@ namespace DWDN_Script.Common.Network
         protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
         protected override string OnGetLogFormat() => $"SyncMinstrelNoteBatchMessage: Agent={AgentIndex}, Prog={Program}, Count={Notes?.Count ?? 0}";
     }
+
+    /// <summary>
+    /// Broadcast by server when all field artillery engines are cleared mid-mission (!clearcannons).
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromServer)]
+    public sealed class ClearArtilleryMessage : GameNetworkMessage
+    {
+        public ClearArtilleryMessage() { }
+
+        protected override void OnWrite() { }
+
+        protected override bool OnRead() => true;
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => "ClearArtilleryMessage";
+    }
 }

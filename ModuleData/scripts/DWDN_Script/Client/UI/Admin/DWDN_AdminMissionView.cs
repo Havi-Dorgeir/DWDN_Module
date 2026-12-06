@@ -142,6 +142,8 @@ namespace DWDN_Script.Client.UI.Admin
         {
             _isFinalized = true;
             _nativeProviderAttached = false;
+            _clientIsAdmin = false;
+            _initialConfigRequested = false;
             ClosePanel();
             if (_handlersRegistered)
             {
@@ -158,6 +160,8 @@ namespace DWDN_Script.Client.UI.Admin
         {
             _isFinalized = true;
             _nativeProviderAttached = false;
+            _clientIsAdmin = false;
+            _initialConfigRequested = false;
             ClosePanel();
             if (_handlersRegistered)
             {
@@ -232,7 +236,8 @@ namespace DWDN_Script.Client.UI.Admin
 
             try
             {
-                if (!_initialConfigRequested && CanOpenAdminPanel() && GameNetwork.IsMyPeerReady)
+                if (!_initialConfigRequested && CanOpenAdminPanel() && GameNetwork.IsMyPeerReady &&
+                    Mission.Current != null && Mission.Current.CurrentState == Mission.State.Continuing)
                 {
                     _initialConfigRequested = true;
                     GameNetwork.BeginModuleEventAsClient();
