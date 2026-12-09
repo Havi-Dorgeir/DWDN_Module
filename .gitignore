@@ -13,33 +13,51 @@ RuntimeDataCache/
 .vscode/
 .idea/
 *.user
+*.rsuser
 *.suo
 *.userosscache
+*.userprefs
 *.sln.docstates
+*.swp
+*.swo
+*~
 
-# Build Intermediate Outputs
-ModuleData/scripts/DWDN_Script/bin/
-ModuleData/scripts/DWDN_Script/obj/
-ModuleData/scripts/DWDN_Script.Server/bin/
-ModuleData/scripts/DWDN_Script.Server/obj/
-Tools/**/bin/
-Tools/**/obj/
+# Local Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Build Intermediate & Test Outputs
+ModuleData/scripts/**/[Bb]in/
+ModuleData/scripts/**/[Oo]bj/
+Tools/**/[Bb]in/
+Tools/**/[Oo]bj/
 Tools/**/output/
-**/obj/
+**/[Oo]bj/
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+project.lock.json
+project.fragment.lock.json
 
 # Accidental Backups, Copies & Local Steam Files
 SubModules.xml
 SubModule_backup*.xml
 *- Copy.*
+* - копия.*
 * cop.*
 *.bak
+*.old
 *.orig
+*.rej
 steam_appid.txt
 DWDN_config.txt
 
 # Release & Archive Artifacts
 *.zip
 *.7z
+*.rar
 release_dist/
 
 # External full 148MB GM SoundFont (exceeds GitHub 100MB blob limit; bundled trimmed DWDN_Minstrel.sf2 is tracked)
