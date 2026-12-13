@@ -1,0 +1,32 @@
+name: Check runtime package
+on:
+  pull_request:
+    branches: [development, main]
+    paths:
+      - '.github/workflows/check-runtime.yml'
+      - '.github/workflows/release.yml'
+      - 'Tools/stage_release.py'
+      - 'Assets/**'
+      - 'AssetPackages/**'
+      - 'SubModule.xml'
+      - 'ModuleData/**/*.xml'
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+          persist-credentials: false
+      - name: Verify clean runtime archive without publishing
+        run: |
+          git lfs fsck HEAD
+          python3 Tools/stage_release.py release_dist/DWDN_TRY
+          cd release_dist
+          sha256sum DWDN_TRY/AssetPackages/*.tpac
+          zip -qr runtime.zip DWDN_TRY
+          unzip -tq runtime.zip
+          sha256sum runtime.zip
