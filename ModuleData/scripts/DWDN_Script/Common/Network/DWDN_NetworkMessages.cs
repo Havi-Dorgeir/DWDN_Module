@@ -748,4 +748,70 @@ namespace DWDN_Script.Common.Network
         protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
         protected override string OnGetLogFormat() => "ClearArtilleryMessage";
     }
+
+    /// <summary>
+    /// Client-to-server request to play a DWDN emote by catalog index, or cancel (-1).
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromClient)]
+    public sealed class RequestEmoteMessage : GameNetworkMessage
+    {
+        public int EmoteIndex { get; set; }
+
+        public RequestEmoteMessage() { }
+
+        public RequestEmoteMessage(int emoteIndex)
+        {
+            EmoteIndex = emoteIndex;
+        }
+
+        protected override void OnWrite()
+        {
+            WriteIntToPacket(EmoteIndex, CompressionBasic.DebugIntNonCompressionInfo);
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            EmoteIndex = ReadIntFromPacket(CompressionBasic.DebugIntNonCompressionInfo, ref bufferReadValid);
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"RequestEmoteMessage: EmoteIndex={EmoteIndex}";
+    }
+
+    /// <summary>
+    /// Server-to-client broadcast to play the voice bound to a triggered emote.
+    /// </summary>
+    [DefineGameNetworkMessageTypeForMod(GameNetworkMessageSendType.FromServer)]
+    public sealed class SyncEmoteVoiceMessage : GameNetworkMessage
+    {
+        public int AgentIndex { get; set; }
+        public int EmoteIndex { get; set; }
+
+        public SyncEmoteVoiceMessage() { }
+
+        public SyncEmoteVoiceMessage(int agentIndex, int emoteIndex)
+        {
+            AgentIndex = agentIndex;
+            EmoteIndex = emoteIndex;
+        }
+
+        protected override void OnWrite()
+        {
+            WriteAgentIndexToPacket(AgentIndex);
+            WriteIntToPacket(EmoteIndex, CompressionBasic.DebugIntNonCompressionInfo);
+        }
+
+        protected override bool OnRead()
+        {
+            bool bufferReadValid = true;
+            AgentIndex = ReadAgentIndexFromPacket(ref bufferReadValid);
+            EmoteIndex = ReadIntFromPacket(CompressionBasic.DebugIntNonCompressionInfo, ref bufferReadValid);
+            return bufferReadValid;
+        }
+
+        protected override MultiplayerMessageFilter OnGetLogFilter() => MultiplayerMessageFilter.GameMode;
+        protected override string OnGetLogFormat() => $"SyncEmoteVoiceMessage: Agent={AgentIndex}, EmoteIndex={EmoteIndex}";
+    }
 }

@@ -225,6 +225,11 @@ namespace DWDN_Script
                 mission.AddMissionBehavior(new DWDN_MinstrelBehavior());
             }
 
+            if (mission.GetMissionBehavior<DWDN_EmoteBehavior>() == null)
+            {
+                mission.AddMissionBehavior(new DWDN_EmoteBehavior());
+            }
+
 #if !SERVER
             if (!GameNetwork.IsDedicatedServer)
             {

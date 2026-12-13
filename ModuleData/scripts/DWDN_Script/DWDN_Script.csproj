@@ -178,6 +178,8 @@
     <Compile Include="Common\Duchies\DWDN_LoadoutSelection.cs" />
     <Compile Include="Common\Duchies\DWDN_DuchyManager.cs" />
     <Compile Include="Common\Admin\DWDN_AdminProtocol.cs" />
+    <Compile Include="Common\Emotes\DWDN_EmoteCatalog.cs" />
+    <Compile Include="Common\Behaviors\DWDN_EmoteBehavior.cs" />
     <Compile Include="Common\Behaviors\DWDN_MinstrelBehavior.cs" />
     <Compile Include="Common\Minstrel\DWDN_MinstrelLogic.cs" />
     <Compile Include="Common\Minstrel\DWDN_MinstrelPlaylist.cs" />
@@ -223,6 +225,8 @@
     <Compile Include="Client\UI\DWDN_ArtilleryHitchView.cs" />
     <Compile Include="Client\UI\DWDN_MinstrelVM.cs" />
     <Compile Include="Client\UI\DWDN_MinstrelView.cs" />
+    <Compile Include="Client\UI\DWDN_EmoteVM.cs" />
+    <Compile Include="Client\UI\DWDN_EmoteView.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminPanelVM.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminMissionView.cs" />
     <Compile Include="Client\UI\Admin\DWDN_AdminPanelOptionProvider.cs" />
