@@ -1,0 +1,139 @@
+<Prefab>
+  <Window>
+    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+      <Children>
+
+        <!-- Level 1: Radial Category Wheel (6 categories + center cancel) -->
+        <Widget IsVisible="@IsCategoryWheelVisible" WidthSizePolicy="Fixed" SuggestedWidth="520" HeightSizePolicy="Fixed" SuggestedHeight="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Children>
+            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="RadialMenu\radial_menu_bg" Color="#000000BB" DoNotAcceptEvents="true" />
+
+            <!-- [1] Top: Cheering -->
+            <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="156" HeightSizePolicy="Fixed" SuggestedHeight="52" HorizontalAlignment="Center" VerticalAlignment="Center" PositionXOffset="0" PositionYOffset="-175" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelectCheering">
+              <Children>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="[1] Ликования" />
+              </Children>
+            </ButtonWidget>
+
+            <!-- [2] Top-Right: Applause & Dance -->
+            <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="156" HeightSizePolicy="Fixed" SuggestedHeight="52" HorizontalAlignment="Center" VerticalAlignment="Center" PositionXOffset="158" PositionYOffset="-88" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelectApplauseDance">
+              <Children>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="[2] Танцы" />
+              </Children>
+            </ButtonWidget>
+
+            <!-- [3] Bottom-Right: Stances -->
+            <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="156" HeightSizePolicy="Fixed" SuggestedHeight="52" HorizontalAlignment="Center" VerticalAlignment="Center" PositionXOffset="158" PositionYOffset="88" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelectStances">
+              <Children>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="[3] Стойки" />
+              </Children>
+            </ButtonWidget>
+
+            <!-- [4] Bottom: IDLE -->
+            <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="156" HeightSizePolicy="Fixed" SuggestedHeight="52" HorizontalAlignment="Center" VerticalAlignment="Center" PositionXOffset="0" PositionYOffset="175" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelectIdle">
+              <Children>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="[4] IDLE" />
+              </Children>
+            </ButtonWidget>
+
+            <!-- [5] Bottom-Left: Work -->
+            <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="156" HeightSizePolicy="Fixed" SuggestedHeight="52" HorizontalAlignment="Center" VerticalAlignment="Center" PositionXOffset="-158" PositionYOffset="88" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelectWork">
+              <Children>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="[5] Работа" />
+              </Children>
+            </ButtonWidget>
+
+            <!-- [6] Top-Left: Social -->
+            <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="156" HeightSizePolicy="Fixed" SuggestedHeight="52" HorizontalAlignment="Center" VerticalAlignment="Center" PositionXOffset="-158" PositionYOffset="-88" Brush="Popup.Done.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelectSocial">
+              <Children>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="[6] Социальное" />
+              </Children>
+            </ButtonWidget>
+
+            <!-- Center: Stop Emote -->
+            <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="126" HeightSizePolicy="Fixed" SuggestedHeight="46" HorizontalAlignment="Center" VerticalAlignment="Center" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteCancelEmote">
+              <Children>
+                <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="15" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="Стоп" />
+              </Children>
+            </ButtonWidget>
+
+            <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="24" HorizontalAlignment="Center" VerticalAlignment="Bottom" PositionYOffset="24" Brush="Popup.Description.Text" Brush.FontSize="13" Brush.TextHorizontalAlignment="Center" Text="Выберите категорию (1-6) | [ПКМ] / [Esc] — закрыть" DoNotAcceptEvents="true" />
+          </Children>
+        </Widget>
+
+        <!-- Level 2: Compact Scrollable Emote List -->
+        <Widget IsVisible="@IsEmoteListVisible" WidthSizePolicy="Fixed" SuggestedWidth="480" HeightSizePolicy="Fixed" SuggestedHeight="520" HorizontalAlignment="Center" VerticalAlignment="Center" Sprite="StdAssets\Popup\canvas">
+          <Children>
+            <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Sprite="frame_9" ExtendLeft="18" ExtendTop="18" ExtendRight="18" ExtendBottom="18" DoNotAcceptEvents="true" />
+            <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="20" MarginRight="20" MarginTop="14" MarginBottom="16" StackLayout.LayoutMethod="VerticalTopToBottom">
+              <Children>
+
+                <!-- Header -->
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="38" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="96" HeightSizePolicy="StretchToParent" MarginRight="10" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteBackToWheel">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="15" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="Назад" />
+                      </Children>
+                    </ButtonWidget>
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="10" Brush="Popup.Title.Text" Brush.FontSize="22" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@ActiveCategoryTitle" />
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="84" HeightSizePolicy="StretchToParent" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteClose">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="15" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="Закрыть" />
+                      </Children>
+                    </ButtonWidget>
+                  </Children>
+                </ListPanel>
+
+                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="12" MarginBottom="6" Sprite="StdAssets\Popup\divider" DoNotAcceptEvents="true" />
+
+                <!-- Emote List -->
+                <ScrollablePanel Id="EmoteScrollPanel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginBottom="10" AutoHideScrollBars="true" ClipRect="EmoteListClip" InnerPanel="EmoteListClip\EmoteList" VerticalScrollbar="EmoteScrollbar">
+                  <Children>
+                    <Widget Id="EmoteListClip" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="24" ClipContents="true">
+                      <Children>
+                        <ListPanel Id="EmoteList" DataSource="{Emotes}" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" StackLayout.LayoutMethod="VerticalTopToBottom">
+                          <ItemTemplate>
+                            <ButtonWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="38" MarginBottom="4" Brush="Popup.SelectionElement.Tuple" IsEnabled="@IsEnabled" ClipContents="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteSelect">
+                              <Children>
+                                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="12" MarginRight="12" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                                  <Children>
+                                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="16" Brush.TextHorizontalAlignment="Left" Brush.TextVerticalAlignment="Center" Text="@DisplayName" />
+                                    <TextWidget WidthSizePolicy="CoverChildren" HeightSizePolicy="StretchToParent" IsVisible="@HasBadge" Brush="Popup.Description.Text" Brush.FontSize="13" Brush.FontColor="#F5D08AFF" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="@BadgeText" />
+                                  </Children>
+                                </ListPanel>
+                              </Children>
+                            </ButtonWidget>
+                          </ItemTemplate>
+                        </ListPanel>
+                      </Children>
+                    </Widget>
+                    <ScrollbarWidget Id="EmoteScrollbar" WidthSizePolicy="Fixed" SuggestedWidth="20" HeightSizePolicy="StretchToParent" HorizontalAlignment="Right" Brush="Scrollbar.Vertical" UpdateChildrenStates="true" AlignmentAxis="Vertical" Handle="EmoteScrollHandle" MaxValue="100" MinValue="0">
+                      <Children>
+                        <ImageWidget Id="EmoteScrollHandle" WidthSizePolicy="Fixed" SuggestedWidth="18" MinHeight="30" HorizontalAlignment="Center" VerticalAlignment="Top" Brush="Scrollbar.Vertical.Handle" />
+                      </Children>
+                    </ScrollbarWidget>
+                  </Children>
+                </ScrollablePanel>
+
+                <!-- Footer -->
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="34" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                  <Children>
+                    <ButtonWidget WidthSizePolicy="Fixed" SuggestedWidth="156" HeightSizePolicy="StretchToParent" MarginRight="10" Brush="Popup.Cancel.Button.NineGrid" UpdateChildrenStates="true" DoNotPassEventsToChildren="true" Command.Click="ExecuteCancelEmote">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Button.Text" Brush.FontSize="14" Brush.TextHorizontalAlignment="Center" Brush.TextVerticalAlignment="Center" Text="Остановить эмоцию" />
+                      </Children>
+                    </ButtonWidget>
+                    <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" Brush="Popup.Description.Text" Brush.FontSize="12" Brush.TextHorizontalAlignment="Right" Brush.TextVerticalAlignment="Center" Text="[ПКМ] / [Esc] — назад" />
+                  </Children>
+                </ListPanel>
+
+              </Children>
+            </ListPanel>
+          </Children>
+        </Widget>
+
+      </Children>
+    </Widget>
+  </Window>
+</Prefab>

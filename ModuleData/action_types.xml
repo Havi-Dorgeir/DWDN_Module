@@ -1,5 +1,50 @@
 <!--You can add new or override old action types by adding nodes to this xml. For examples please refer to: Native/ModuleData/action_types.xml.-->
 <action_types>
 	<action name="act_idle_dwdn_horn_play" type="actt_idle" />
+	<!-- DWDN Emote Wheel action types -->
+	<action name="act_dwdn_emote_applaud_1" />
+	<action name="act_dwdn_emote_applaud_6" />
+	<action name="act_dwdn_emote_applaud_7" />
+	<action name="act_dwdn_emote_musician_dombra" />
+	<action name="act_dwdn_emote_musician_flute" />
+	<action name="act_dwdn_emote_musician_khomus" />
+	<action name="act_dwdn_emote_childhood_toddler_endurance" />
+	<action name="act_dwdn_emote_tavern_dance_norse" />
+	<action name="act_dwdn_emote_childhood_appearances" />
+	<action name="act_dwdn_emote_childhood_arms" />
+	<action name="act_dwdn_emote_childhood_explorer" />
+	<action name="act_dwdn_emote_childhood_leader" />
+	<action name="act_dwdn_emote_childhood_leader_2" />
+	<action name="act_dwdn_emote_childhood_manners" />
+	<action name="act_dwdn_emote_childhood_manners_2" />
+	<action name="act_dwdn_emote_childhood_manners_3" />
+	<action name="act_dwdn_emote_childhood_memory" />
+	<action name="act_dwdn_emote_childhood_numbers" />
+	<action name="act_dwdn_emote_childhood_spoiled" />
+	<action name="act_dwdn_emote_childhood_closed_tutor" />
+	<action name="act_dwdn_emote_beggar_idle" />
+	<action name="act_dwdn_emote_beggar_idle2" />
+	<action name="act_dwdn_emote_hangout_idle_7" />
+	<action name="act_dwdn_emote_hangout_idle_8" />
+	<action name="act_dwdn_emote_lord_idle_4" />
+	<action name="act_dwdn_emote_lord_idle_5" />
+	<action name="act_dwdn_emote_scared_idle_2" />
+	<action name="act_dwdn_emote_scared_idle_3" />
+	<action name="act_dwdn_emote_guard_crossedarms" />
+	<action name="act_dwdn_emote_stand_wall" />
+	<action name="act_dwdn_emote_villager_fishing" />
+	<action name="act_dwdn_emote_farmer_digging" />
+	<action name="act_dwdn_emote_horse_grooming" />
+	<action name="act_dwdn_emote_villager_shoveling" />
+	<action name="act_dwdn_emote_villager_lumberjack" />
+	<action name="act_dwdn_emote_barmaid_hangout_3" />
+	<action name="act_dwdn_emote_drunk_1" />
+	<action name="act_dwdn_emote_drunk_2" />
+	<action name="act_dwdn_emote_drunk_3" />
+	<action name="act_dwdn_emote_drunk_pair_1" />
+	<action name="act_dwdn_emote_cleaning_floor" />
+	<action name="act_dwdn_emote_fixer_2_pair" />
+	<action name="act_dwdn_emote_lean_fence" />
+	<action name="act_dwdn_emote_bush_cutting" />
 </action_types>
 

@@ -109,6 +109,50 @@ namespace DWDN_Script.Client.Behaviors
                     }
                 }
 
+                // Suppress vanilla Cheer/Bark radial menu and install DWDN_EmoteView.
+                var vanillaCheerViews = new System.Collections.Generic.List<MissionView>();
+                var behaviors = Mission.MissionBehaviors;
+                for (int i = 0; i < behaviors.Count; i++)
+                {
+                    if (behaviors[i] is MissionView mv)
+                    {
+                        string typeName = mv.GetType().Name;
+                        if (mv is MissionMainAgentCheerBarkControllerView ||
+                            typeName == "MissionGauntletMainAgentCheerControllerView")
+                        {
+                            vanillaCheerViews.Add(mv);
+                        }
+                    }
+                }
+                for (int i = 0; i < vanillaCheerViews.Count; i++)
+                {
+                    MissionView vanillaCheer = vanillaCheerViews[i];
+                    try
+                    {
+                        vanillaCheer.OnMissionScreenFinalize();
+                        screen.UnregisterView(vanillaCheer);
+                        Mission.RemoveMissionBehavior(vanillaCheer);
+                        Debug.Print($"[DWDN] Suppressed vanilla cheer view: {vanillaCheer.GetType().Name}");
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Debug.Print($"[DWDN ERROR] Failed to suppress vanilla cheer view {vanillaCheer.GetType().Name}: {ex}");
+                    }
+                }
+
+                if (Mission.GetMissionBehavior<DWDN_EmoteView>() == null)
+                {
+                    try
+                    {
+                        screen.AddMissionView(new DWDN_EmoteView());
+                        Debug.Print("[DWDN] DWDN_EmoteView installed via AddMissionView.");
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Debug.Print($"[DWDN ERROR] Failed to install DWDN_EmoteView: {ex}");
+                    }
+                }
+
                 _installed = true;
             }
         }

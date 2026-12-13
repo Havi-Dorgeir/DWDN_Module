@@ -14,6 +14,51 @@
 		<action type="act_musician_idle_stand_calm" animation="musician_idle_stand_calm" />
 		<action type="act_musician_idle_stand_active" animation="musician_idle_stand_active" />
 		<action type="act_musician_idle_stand_cheerful" animation="musician_idle_stand_cheerful" />
+		<!-- DWDN Emote Wheel actions -->
+		<action type="act_dwdn_emote_applaud_1" animation="anim_applaud_1" />
+		<action type="act_dwdn_emote_applaud_6" animation="anim_applaud_6" />
+		<action type="act_dwdn_emote_applaud_7" animation="anim_applaud_7" />
+		<action type="act_dwdn_emote_musician_dombra" animation="musician_dombra_stand_loop" />
+		<action type="act_dwdn_emote_musician_flute" animation="musician_flute_stand_loop" />
+		<action type="act_dwdn_emote_musician_khomus" animation="musician_khomus_stand_loop" />
+		<action type="act_dwdn_emote_childhood_toddler_endurance" animation="anim_childhood_toddler_endurance" />
+		<action type="act_dwdn_emote_tavern_dance_norse" animation="anim_tavern_dance_norse" />
+		<action type="act_dwdn_emote_childhood_appearances" animation="anim_childhood_appearances" />
+		<action type="act_dwdn_emote_childhood_arms" animation="anim_childhood_arms" />
+		<action type="act_dwdn_emote_childhood_explorer" animation="anim_childhood_explorer" />
+		<action type="act_dwdn_emote_childhood_leader" animation="anim_childhood_leader" />
+		<action type="act_dwdn_emote_childhood_leader_2" animation="anim_childhood_leader_2" />
+		<action type="act_dwdn_emote_childhood_manners" animation="anim_childhood_manners" />
+		<action type="act_dwdn_emote_childhood_manners_2" animation="anim_childhood_manners_2" />
+		<action type="act_dwdn_emote_childhood_manners_3" animation="anim_childhood_manners_3" />
+		<action type="act_dwdn_emote_childhood_memory" animation="anim_childhood_memory" />
+		<action type="act_dwdn_emote_childhood_numbers" animation="anim_childhood_numbers" />
+		<action type="act_dwdn_emote_childhood_spoiled" animation="anim_childhood_spoiled" />
+		<action type="act_dwdn_emote_childhood_closed_tutor" animation="childhood_closed_tutor" />
+		<action type="act_dwdn_emote_beggar_idle" animation="anim_beggar_idle" />
+		<action type="act_dwdn_emote_beggar_idle2" animation="anim_beggar_idle2" />
+		<action type="act_dwdn_emote_hangout_idle_7" animation="anim_hangout_idle_7" />
+		<action type="act_dwdn_emote_hangout_idle_8" animation="anim_hangout_idle_8" />
+		<action type="act_dwdn_emote_lord_idle_4" animation="anim_lord_idle_4" />
+		<action type="act_dwdn_emote_lord_idle_5" animation="anim_lord_idle_5" />
+		<action type="act_dwdn_emote_scared_idle_2" animation="anim_scared_idle_2" />
+		<action type="act_dwdn_emote_scared_idle_3" animation="anim_scared_idle_3" />
+		<action type="act_dwdn_emote_guard_crossedarms" animation="guard_idle_crossedarms" />
+		<action type="act_dwdn_emote_stand_wall" animation="anim_stand_wall" />
+		<action type="act_dwdn_emote_villager_fishing" animation="anim_npc_villager_fishing" />
+		<action type="act_dwdn_emote_farmer_digging" animation="anim_npc_farmer_only_digging" />
+		<action type="act_dwdn_emote_horse_grooming" animation="anim_npc_horse_grooming" />
+		<action type="act_dwdn_emote_villager_shoveling" animation="anim_npc_villager_shoveling" />
+		<action type="act_dwdn_emote_villager_lumberjack" animation="anim_npc_villager_lumberjack" />
+		<action type="act_dwdn_emote_barmaid_hangout_3" animation="anim_barmaid_hangout_3" />
+		<action type="act_dwdn_emote_drunk_1" animation="anim_cutscene_npc_drunk_1" />
+		<action type="act_dwdn_emote_drunk_2" animation="anim_cutscene_npc_drunk_2" />
+		<action type="act_dwdn_emote_drunk_3" animation="anim_cutscene_npc_drunk_3" />
+		<action type="act_dwdn_emote_drunk_pair_1" animation="anim_drunk_pair_1" />
+		<action type="act_dwdn_emote_cleaning_floor" animation="anim_dungeon_prisoner_cleaning_floor_cycle" />
+		<action type="act_dwdn_emote_fixer_2_pair" animation="anim_fixer_2_pair" />
+		<action type="act_dwdn_emote_lean_fence" animation="anim_lean_fence" />
+		<action type="act_dwdn_emote_bush_cutting" animation="anim_npc_farmer_bush_cutting" />
 	</action_set>
 	<action_set id="as_human_female_warrior" base_set="as_human_warrior">
 		<action type="act_idle_dwdn_horn_play" animation="musician_cornu_stand_loop" />
