@@ -93,7 +93,8 @@ def stage_release(stage):
     else:
         target.parent.mkdir(parents=True)
         subprocess.run(["curl", "-fsSL", "--retry", "3", "--max-time", "1800",
-                        f"https://launcher.daewden.net/catalog/blobs/{PACK[:2]}/{PACK}", "-o", str(target)], check=True)
+                        "https://github.com/Havi-Dorgeir/DWDN_Module/releases/download/"
+                        f"build-input-pack0-{PACK[:8]}/pack0.tpac", "-o", str(target)], check=True)
     require(digest(target).hex() == PACK, "Unexpected pack0 digest")
 
     required = set(map(Path, [
