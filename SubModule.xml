@@ -68,14 +68,5 @@
 				<GameType value="MultiplayerGame" />
 			</IncludedGameTypes>
 		</XmlNode>
-		<XmlNode>
-			<XmlName id="GameText" path="module_strings" />
-			<IncludedGameTypes>
-				<GameType value="MultiplayerGame" />
-			</IncludedGameTypes>
-		</XmlNode>
-		<XmlNode>
-			<XmlName id="Monsters" path="monsters" />
-		</XmlNode>
 	</Xmls>
 </Module>

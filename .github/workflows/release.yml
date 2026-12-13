@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          lfs: false
+          lfs: true
 
       - name: Extract version from SubModule.xml
         id: meta
@@ -59,24 +59,7 @@ jobs:
         if: steps.check.outputs.exists == 'false' || inputs.overwrite_existing == true
         run: |
           STAGE="release_dist/DWDN_TRY"
-          mkdir -p "$STAGE"
-
-          cp SubModule.xml "$STAGE/"
-          [ -d Assets ] && cp -r Assets "$STAGE/"
-          [ -d AssetPackages ] && cp -r AssetPackages "$STAGE/"
-          [ -d GUI ] && cp -r GUI "$STAGE/"
-          [ -d ModuleSounds ] && cp -r ModuleSounds "$STAGE/"
-          [ -d Shaders ] && cp -r Shaders "$STAGE/"
-
-          if [ -d bin ]; then
-            cp -r bin "$STAGE/"
-            find "$STAGE/bin" -name "*.pdb" -type f -delete
-          fi
-
-          if [ -d ModuleData ]; then
-            cp -r ModuleData "$STAGE/"
-            rm -rf "$STAGE/ModuleData/scripts"
-          fi
+          python3 Tools/stage_release.py "$STAGE"
 
           # Verify Minstrel native 3D sound bank, MIDI tracks, and lute animation clips
           for required in \
