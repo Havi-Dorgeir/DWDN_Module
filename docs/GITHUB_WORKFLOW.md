@@ -33,7 +33,8 @@ Workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml) з�
    - `bin/` (только `.dll`, без `.pdb`)
    - `ModuleData/` (без `ModuleData/scripts/`)
    - `GUI/`
-   - `Assets/`
+   - `AssetPackages/` (включая проверенный pack0 и анимации), ModuleSounds, splash.bmp
+   - Вход редактора Assets и AssetSources остаётся в Git. Tools/stage_release.py читает локальный AssetPackages/pack0.tpac или скачивает его из отдельного GitHub prerelease build-input-pack0-<первые 8 знаков SHA-256>. Оба пути требуют совпадения полного SHA-256. Входной пакет публикуется отдельно от ZIP с флагами --prerelease --latest=false. Не заменяйте файл существующего тега. После правок Assets заново экспортируйте и проверьте пакет, обновите обе контрольные суммы и обеспечьте доступность нового объекта до выпуска.
    - `Shaders/`
    - *(Исключены: `AssetSources/`, `Tools/`, `docs/`, `.github/`, `.git/`, `.pdb`, `.bat`, `.ps1`, документация.)*
 4. Создаёт тег `<version>` и публикует **GitHub Release** с автогенерируемыми release notes и прикреплённым архивом `DWDN_TRY_<version>.zip`.

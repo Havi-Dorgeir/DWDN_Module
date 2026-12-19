@@ -106,7 +106,7 @@
 		name="{=kuROzU1J}Bergen Blade"
 		tier="1"
 		piece_type="Blade"
-		mesh="DevaldBlade_LP"
+		mesh="devaldblade_lp"
 		length="92.4"
 		weight="1"
 		>
@@ -140,7 +140,7 @@
 		name="{=RWljioj5}Iron And Leather Bound Horn One Handed Grip"
 		tier="2"
 		piece_type="Handle"
-		mesh="DevaldGrip_LP"
+		mesh="devaldgrip_lp"
 		
 		length="15"
 		weight="0.1">
@@ -162,7 +162,7 @@
 		name="{=4FnOKgB6}Daewden Crescent Dagger Guard"
 		tier="1"
 		piece_type="Guard"
-		mesh="DevaldHandguard_LP"
+		mesh="devaldhandguard_lp"
 		culture="Culture.battania"
 		length="4"
 		weight="0.97">
@@ -185,7 +185,7 @@
 		name="{=ldvppRXj}Patterned Pommel"
 		tier="4"
 		piece_type="Pommel"
-		mesh="DevaldPommel_LP"
+		mesh="devaldpommel_lp"
 		length="5"
 		weight="0.22">
 		<!-- DevaldPommel_LP -->
@@ -206,7 +206,7 @@
 		name="{=!}MP Vlandia Cavalry Mace"
 		tier="2"
 		piece_type="Blade"
-		mesh="baron_rindal_warpick_blade"
+		mesh="baron_rindal_blade"
 		length="8.4"
 		weight="0.65"
 		full_scale="true"
@@ -225,7 +225,7 @@
 			name="{=!}MP Vlandian Mace Handle"
 			tier="2"
 			piece_type="Handle"
-			mesh="baron_rindal_warpick_handle"
+			mesh="baron_rindal_handle"
 			length="78"
 			weight="0.40">
 		<BuildData
